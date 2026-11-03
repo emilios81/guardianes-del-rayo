@@ -1,0 +1,148 @@
+/* Guardianes del Rayo para celular y tablet. El juego va arriba (su tamaño
+   lo pone render.js según la pantalla) y abajo la zona del pulgar con los
+   botones. Si no queda lugar abajo (tablet, pantallas anchas), la zona se
+   apoya sobre el borde de abajo del juego, más transparente. */
+:root {
+  --cian: #7df0ff;
+  --oro: #ffe2a8;
+  --fondo: #0a0e0d;
+}
+
+html, body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  overscroll-behavior: none;
+  touch-action: none;                 /* el dedo es del juego: ni zoom ni arrastrar la página */
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  background:
+    radial-gradient(circle at 20% 10%, rgba(36, 124, 134, 0.18), transparent 32%),
+    linear-gradient(180deg, #151b18 0%, var(--fondo) 100%);
+  color: #e8f7ff;
+  font-family: 'Trebuchet MS', 'Segoe UI', system-ui, sans-serif;
+}
+
+body {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-start;        /* el juego arriba; el resto, para el pulgar */
+}
+
+canvas {
+  display: block;
+  flex: none;
+  background: #0d1512;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.55);
+  outline: none;
+}
+
+/* ── Zona del pulgar ── */
+#pad {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: var(--alto-pad, 150px);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 0 12px env(safe-area-inset-bottom);
+  box-sizing: border-box;
+  border-top: 1px solid rgba(125, 232, 255, 0.18);
+  background: rgba(4, 12, 12, 0.35);
+}
+#pad.encima {                          /* sin lugar abajo: sobre el borde del juego */
+  border-top: none;
+  background: none;
+  pointer-events: none;               /* deja pasar el dedo al juego... */
+}
+#pad.encima button { pointer-events: auto; opacity: 0.8; }   /* ...menos en los botones */
+#pad.encima #t-pista { display: none; }
+#pad.oculto .lado { display: none; }          /* en los menús, solo la explicación */
+#pad:not(.oculto) #t-pista { display: none; }  /* jugando, solo los botones: el medio queda para el dedo */
+
+.lado { display: flex; gap: 10px; align-items: center; }
+
+#t-pista {
+  flex: 1;
+  text-align: center;
+  font-size: 12px;
+  line-height: 1.5;
+  color: rgba(232, 247, 255, 0.5);
+}
+
+#pad button {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 58px;
+  height: 58px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid rgba(125, 232, 255, 0.45);
+  background: rgba(4, 12, 12, 0.72);
+  color: var(--cian);
+  font-family: inherit;
+  font-size: 18px;
+  font-weight: 700;
+  overflow: hidden;
+  touch-action: manipulation;
+}
+#pad button b { font-size: 22px; line-height: 1; position: relative; }
+#pad button small { font-size: 9px; letter-spacing: 0.5px; margin-top: 2px; color: rgba(232, 247, 255, 0.75); position: relative; }
+#pad button:active { background: rgba(125, 232, 255, 0.25); }
+#t-pausa, #t-sonido { width: 46px; height: 46px; font-size: 16px; }
+
+#t-precision[aria-pressed="true"] { border-color: #fff; background: rgba(125, 232, 255, 0.3); }
+#t-tormenta.vacio { opacity: 0.35; }
+#t-super { width: 70px; height: 70px; border-color: rgba(42, 140, 255, 0.6); }
+#t-carga {                            /* la carga del súper, que sube desde abajo */
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 0%;
+  background: linear-gradient(0deg, rgba(42, 140, 255, 0.55), rgba(125, 240, 255, 0.35));
+}
+#t-super.listo {
+  border-color: #fff;
+  box-shadow: 0 0 16px rgba(123, 232, 255, 0.9);
+  animation: latido 0.9s ease-in-out infinite;
+}
+#t-super.listo #t-carga { background: rgba(191, 248, 255, 0.55); }
+@keyframes latido { 50% { box-shadow: 0 0 4px rgba(123, 232, 255, 0.4); } }
+
+/* Celulares muy angostos: botones un poco más chicos para que entren todos */
+@media (max-width: 350px) {
+  .lado { gap: 6px; }
+  #pad button { width: 50px; height: 50px; }
+  #t-super { width: 60px; height: 60px; }
+  #t-pausa, #t-sonido { width: 40px; height: 40px; }
+}
+
+/* ── Teléfono acostado: se juega en vertical ── */
+#girar {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  background: var(--fondo);
+  color: var(--oro);
+  font-size: 20px;
+  line-height: 1.5;
+  text-align: center;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+#girar span { font-size: 54px; }
+@media (orientation: landscape) and (max-height: 520px) {
+  #girar { display: flex; }
+}

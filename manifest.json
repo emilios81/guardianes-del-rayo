@@ -1,0 +1,19 @@
+{
+  "name": "Guardianes del Rayo",
+  "short_name": "Guardianes",
+  "description": "Juego de naves para celular y tablet: las Yungas, los Valles y Quebradas y la Puna de Catamarca.",
+  "lang": "es-AR",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "fullscreen",
+  "display_override": ["fullscreen", "standalone"],
+  "orientation": "portrait",
+  "background_color": "#0a0e0d",
+  "theme_color": "#0a0e0d",
+  "categories": ["games"],
+  "icons": [
+    { "src": "iconos/icono-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "iconos/icono-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "iconos/icono-mascara-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

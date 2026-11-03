@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#0a0e0d" />
+  <meta name="description" content="Guardianes del Rayo para celular y tablet: juego de naves por las Yungas, los Valles y Quebradas y la Puna de Catamarca." />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Guardianes" />
+  <title>Guardianes del Rayo</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/png" href="iconos/icono-192.png" />
+  <link rel="apple-touch-icon" href="iconos/icono-180.png" />
+  <link rel="stylesheet" href="css/movil.css" />
+</head>
+<body>
+  <canvas id="game" tabindex="0" aria-label="Guardianes del Rayo, juego de naves"></canvas>
+
+  <!-- Abajo, la zona del pulgar: el dedo se desliza en cualquier parte y
+       los botones quedan a mano (ver js/movil/tactil.js) -->
+  <div id="pad">
+    <div class="lado">
+      <button id="t-pausa" type="button" aria-label="Pausa">II</button>
+      <button id="t-sonido" type="button" aria-label="Sonido">🔊</button>
+    </div>
+    <div id="t-pista">Deslizá el dedo en cualquier parte para mover la nave.<br>Con el dedo apoyado, dispara.</div>
+    <div class="lado">
+      <button id="t-precision" type="button" aria-label="Precisión" aria-pressed="false"><b>◎</b><small>precisión</small></button>
+      <button id="t-tormenta" type="button" aria-label="Tormenta"><b>🌀</b><small id="t-tormentas">×1</small></button>
+      <button id="t-super" type="button" aria-label="Súper rayo"><span id="t-carga"></span><b>⚡</b><small>súper</small></button>
+    </div>
+  </div>
+
+  <div id="girar"><span>↻</span>Girá el teléfono:<br>Guardianes del Rayo se juega en vertical</div>
+
+  <!-- Datos de las imágenes livianas -->
+  <script src="assets-opt/manifest.js"></script>
+
+  <!-- El juego, el mismo de la compu (ver tools/sincronizar-movil.js) -->
+  <script src="js/util.js"></script>
+  <script src="js/difficulty.js"></script>
+  <script src="js/assets.js"></script>
+  <script src="js/render.js"></script>
+  <script src="js/input.js"></script>
+  <script src="js/audio.js"></script>
+  <script src="js/fx.js"></script>
+  <script src="js/player.js"></script>
+  <script src="js/enemies.js"></script>
+  <script src="js/bosses.js"></script>
+  <script src="js/stages.js"></script>
+  <script src="js/puna.js"></script>
+  <script src="js/hud.js"></script>
+  <script src="js/game.js"></script>
+
+  <!-- Lo propio del celular y la tablet -->
+  <script src="js/movil/pantallas.js"></script>
+  <script src="js/movil/tactil.js"></script>
+</body>
+</html>
