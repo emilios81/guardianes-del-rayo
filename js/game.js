@@ -7,6 +7,7 @@ const game = {
   time: 0,
   stageIndex: 0,
   stageTime: 0,
+  tubeTime: 0, // lo jugado en el cilindro, que no corre en stageTime
   progress: 0,
   score: 0,
   displayScore: 0,
@@ -118,6 +119,7 @@ function clearField() {
   boss = null;
   decals.length = 0;
   clearHazards();
+  resetTube();
   game.hitStopT = 0;
   game.slowmo = 0;
   game.whiteout = 0;
@@ -231,6 +233,11 @@ function update(dt) {
     case "gameover":
       game.overT += dt;
       runTimers(gdt);
+      if (T3.on) {
+        updateTube(gdt * 0.3);
+        updateFx(gdt);
+        break;
+      }
       updateWorld(gdt * 0.3);
       updateEnemies(gdt * 0.3);
       updateEnemyShots(gdt * 0.3);
@@ -262,9 +269,33 @@ function updateTitle(dt) {
   updateFx(dt);
 }
 
+// Al perder la nave: otra vida o fin de la partida.
+function updateDeath(dt) {
+  if (game.deathTimer <= 0) return;
+  game.deathTimer -= dt;
+  if (game.deathTimer > 0) return;
+  if (game.lives > 1) {
+    game.lives--;
+    respawnPlayer();
+    if (T3.on) tubeRespawn();
+  } else {
+    game.lives = 0;
+    toGameOver();
+  }
+}
+
 function updatePlaying(dt) {
   const s = STAGES[game.stageIndex];
   runTimers(dt);
+  // Mientras el mundo está enrollado manda cilindro.js.
+  if (T3.on) {
+    game.chainTimer -= dt;
+    if (game.chainTimer <= 0) game.chain = 0;
+    updateTube(dt);
+    updateFx(dt);
+    updateDeath(dt);
+    return;
+  }
   if (game.state === "intro") {
     game.introT += dt;
     if (player.autopilot && dist(player.x, player.y, player.autopilot.x, player.autopilot.y) < 3) {
@@ -324,18 +355,8 @@ function updatePlaying(dt) {
   updateEnemyShots(dt);
   handleCollisions();
   updateFx(dt);
-  if (game.deathTimer > 0) {
-    game.deathTimer -= dt;
-    if (game.deathTimer <= 0) {
-      if (game.lives > 1) {
-        game.lives--;
-        respawnPlayer();
-      } else {
-        game.lives = 0;
-        toGameOver();
-      }
-    }
-  }
+  if (game.state === "play") updateSeals(s);
+  updateDeath(dt);
   if (game.state === "outro") {
     game.outroT += dt;
     if (game.outroT > 1.0) {
@@ -528,6 +549,47 @@ function render() {
     drawLoadingScreen();
     return;
   }
+  if (T3.on) drawTube();
+  else drawFlatWorld();
+
+  beginScreen();
+  drawVignette(0.9);
+  if (game.whiteout > 0) {
+    ctx.fillStyle = `rgba(235, 252, 255, ${Math.min(0.9, game.whiteout)})`;
+    ctx.fillRect(0, 0, W, H);
+  }
+  switch (game.state) {
+    case "title":
+      drawTitleScreen();
+      break;
+    case "intro":
+      drawHUD();
+      drawStageIntro();
+      break;
+    case "play":
+    case "outro":
+      drawHUD();
+      if (T3.on) drawTubeHUD();
+      break;
+    case "clear":
+      drawHUD();
+      drawClearScreen();
+      break;
+    case "gameover":
+      drawGameOverScreen();
+      break;
+    case "victory":
+      drawVictoryScreen();
+      break;
+    default:
+      break;
+  }
+  if (game.paused) drawPauseScreen();
+  if (debugState.god) drawText("MODO DIOS", W - 10, H - 56, 10, "#ffcf7a", "right");
+}
+
+// El nivel de siempre, visto desde arriba.
+function drawFlatWorld() {
   beginWorld();
   drawWorld();
   drawMistLayer(false);
@@ -556,40 +618,6 @@ function render() {
   drawBombFx();
   drawFx("text");
   if (debugState.hitboxes) drawDebugHitboxes();
-
-  beginScreen();
-  drawVignette(0.9);
-  if (game.whiteout > 0) {
-    ctx.fillStyle = `rgba(235, 252, 255, ${Math.min(0.9, game.whiteout)})`;
-    ctx.fillRect(0, 0, W, H);
-  }
-  switch (game.state) {
-    case "title":
-      drawTitleScreen();
-      break;
-    case "intro":
-      drawHUD();
-      drawStageIntro();
-      break;
-    case "play":
-    case "outro":
-      drawHUD();
-      break;
-    case "clear":
-      drawHUD();
-      drawClearScreen();
-      break;
-    case "gameover":
-      drawGameOverScreen();
-      break;
-    case "victory":
-      drawVictoryScreen();
-      break;
-    default:
-      break;
-  }
-  if (game.paused) drawPauseScreen();
-  if (debugState.god) drawText("MODO DIOS", W - 10, H - 56, 10, "#ffcf7a", "right");
 }
 
 function drawDebugHitboxes() {
@@ -663,14 +691,32 @@ function boot() {
   initGlows();
   loadAssets(() => {
     initPunaSprites();
+    initTube();
     const params = new URLSearchParams(location.search);
     if (params.has("dios")) debugState.god = true;
     const d = (params.get("dificultad") || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
     if (DIFFICULTIES[d]) setDifficulty(d);
     loadRecords();
     goTitle();
+    // ?cilindro salta al momento en que se rompe el sello (con &episodio=2 o 3, el de ese
+    // episodio) y ?cilindro=tunel, crecida, planeta, caldera... va directo a ese tramo.
+    const tube = params.has("cilindro") && G3.ok; // sin WebGL2 el atajo empieza el episodio común
+    if (tube) {
+      const wait = setInterval(() => {
+        if (!T3.ready) return;
+        clearInterval(wait);
+        const name = params.get("cilindro");
+        const st = PHASES[name] ? PHASES[name].stage || 0 : clamp((parseInt(params.get("episodio"), 10) || 1) - 1, 0, STAGES.length - 1);
+        startRun(st);
+        game.state = "play";
+        game.stageTime = st === 2 ? 40 : 12;
+        player.x = W / 2;
+        player.y = H - 140;
+        jumpTube(name);
+      }, 50);
+    }
     const ep = parseInt(params.get("episodio"), 10);
-    if (ep >= 1 && ep <= STAGES.length) {
+    if (ep >= 1 && ep <= STAGES.length && !tube) {
       game.selected = ep - 1;
       startRun(ep - 1);
       if (params.has("jefe")) {

@@ -18,6 +18,10 @@ const STAGES = [
     bossTime: 58,
     boss: "yungas",
     restored: "Yungas restauradas",
+    // Mundo cilíndrico (js/cilindro.js): segundos en que aparece un sello en el
+    // suelo. Si se rompe uno, el mapa se enrolla; al volver, el nivel sigue
+    // desde "resume" (las últimas oleadas y el jefe).
+    tube: { world: "cilindro", seals: [4, 21, 37], resume: 50 },
     next: "Próximo: Valles y Quebradas",
     prewarm: ["bat", "insect", "beetle", "macaw", "eagle"],
     // Relleno: grupitos que salen entre oleadas para que la pantalla no quede vacía
@@ -60,6 +64,8 @@ const STAGES = [
     bossTime: 62,
     boss: "puma",
     restored: "Valles restaurados",
+    // La quebrada (js/mundos.js): se rompe el tapón de rocas.
+    tube: { world: "quebrada", seals: [5, 21, 36], resume: 50 },
     next: "Próximo: Puna",
     prewarm: ["zorro", "lagarto", "vizcacha", "quirquincho"],
     filler: [["zorros", { n: 3 }], ["zorros", { n: 4 }], ["lagartos", { n: 3 }]],

@@ -1031,6 +1031,8 @@ STAGES.push({
   boss: "galan",
   restored: "Puna restaurada",
   next: "",
+  // El planeta de sal y la caldera (js/mundos.js): la costra aparece después del Cóndor.
+  tube: { world: "puna", seals: [31, 41, 49], resume: 56 },
   prewarm: ["vicuna", "suri", "suriEgg", "parina", "tuco", "tucoCueva", "llama", "bossCondor"],
   filler: [["tropilla", { n: 4 }], ["tropilla", { n: 5 }], ["parinas", { n: 5, path: "down" }], ["parinas", { n: 5, path: "across" }]],
   waves: [

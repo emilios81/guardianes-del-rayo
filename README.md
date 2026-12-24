@@ -6,9 +6,23 @@ Juego de naves vertical con arte de inspiración andina por tres ambientes de Ca
 
 Se instala como app desde el navegador (Chrome: ⋮ → *Agregar a la pantalla principal*; Safari: Compartir → *Agregar a inicio*). Las imágenes y la música se guardan la primera vez que se juega, y después anda sin conexión.
 
+![Guardianes del Rayo](iconos/tarjeta.jpg)
+
+**Creado por:** Dr. Emilio Villafañez. Escuela de Arqueología (UNCA) - Fundación Azara - CONICET.
+
+## Los mundos 2.5D
+
+En cada episodio aparece en el suelo algo que se puede romper. Si lo rompés, el mapa cambia de forma y se vuela en 3D antes del jefe:
+
+- **Yungas:** un sello. El mapa se enrolla en un cilindro, con una serpiente enroscada y un túnel.
+- **Valles:** un tapón de rocas. El valle se pliega en una quebrada y baja una crecida de barro.
+- **Puna:** una costra de sal, después del Cóndor. El salar se cierra en un planeta y después se cae adentro de la caldera del Galán.
+
+Si no lo rompés, el episodio se juega plano. También si el teléfono no tiene WebGL2 (el dibujo 3D del navegador). Si el teléfono no llega a dibujar fluido, el 3D baja solo de resolución.
+
 ## Con el dedo
 
-- **Mover:** apoyá el dedo en cualquier parte (lo cómodo es la zona de abajo) y deslizalo; la nave se corre lo mismo que el dedo.
+- **Mover:** apoyá el dedo en cualquier parte (lo cómodo es la zona de abajo) y deslizalo; la nave se corre lo mismo que el dedo. En los mundos 2.5D, izquierda y derecha giran alrededor de la forma.
 - **Disparar:** mientras el dedo está apoyado.
 - **⚡ Súper rayo**, **🌀 Tormenta** y **◎ Precisión** (más lento, muestra el núcleo): botones a la derecha. El súper se llena desde abajo y late cuando está listo.
 - **II Pausa** y **🔊 Sonido**: a la izquierda.

@@ -10,6 +10,7 @@ const tactil = {
   pulsado: new Set(),  // acciones tocadas: valen como una tecla apretada una vez (ver hit)
   dedo: null,          // el dedo que mueve la nave (ver tactil.js)
   objetivo: null,      // a dónde va la nave, en coordenadas del juego
+  objetivo3: null,     // lo mismo en los mundos 2.5D: { a: ángulo, z: adelante/atrás }
   precision: false,    // el botón ◎ quedó prendido
 };
 

@@ -70,6 +70,7 @@ endInputFrame = function () {
 const moverTeclado = moveAxes;
 moveAxes = function () {
   const m = moverTeclado();
+  if (T3.on) return mover3D(m);
   const o = tactil.objetivo;
   if (!o || m.x || m.y) {
     player.speed = VELOCIDAD_NAVE;
@@ -86,6 +87,71 @@ moveAxes = function () {
   return { x: dx * k, y: dy * k };
 };
 
+// ── En los mundos 2.5D la cámara sigue a la nave: un punto fijo de la pantalla
+// no se alcanza nunca. Ahí el dedo corre un punto del mundo (el ángulo alrededor
+// de la forma y cuánto se adelanta la nave), y la nave va hacia ese punto.
+
+// Cuánto se corre la nave en la pantalla por cada radián y por cada unidad
+// hacia adelante. Sale de la cámara de ese momento, así vale para todas las
+// formas (y con la cámara mirando para atrás).
+function escala3D() {
+  const s = T3.ship, d = relD(s.a);
+  const p = g3Project(g3Warp(d, s.h, s.z));
+  const a = g3Project(g3Warp(d + 0.02, s.h, s.z));
+  const z = g3Project(g3Warp(d, s.h, s.z + 4));
+  const porUnidad = Math.max(p.s, 0.2);
+  // con la cámara muy acostada, adelante y atrás casi no se ven: ese lado no
+  // se vuelve más de dos veces más sensible que el otro
+  const sa = (a.x - p.x) / 0.02, sz = (z.y - p.y) / 4;
+  const minA = porUnidad * flyR() * 0.5, minZ = porUnidad * 0.5;
+  return {
+    a: (sa < 0 ? -1 : 1) * Math.max(Math.abs(sa), minA),
+    z: (sz > 0 ? 1 : -1) * Math.max(Math.abs(sz), minZ),
+  };
+}
+
+function correr3D(dx, dy) {
+  const s = T3.ship, k = escala3D();
+  const o = tactil.objetivo3 || (tactil.objetivo3 = { a: s.a, z: s.z });
+  o.a += dx / k.a;
+  o.z = clamp(o.z + dy / k.z, SHIP_ZMIN, SHIP_ZMAX);
+  // el punto no se escapa más de media pantalla de la nave: al soltar, frena ahí
+  const lejos = 300 / flyR();
+  o.a = clamp(o.a, s.a - lejos, s.a + lejos);
+  if (T3.limA) o.a = clamp(o.a, -T3.limA, T3.limA);
+}
+
+function mover3D(m) {
+  tactil.objetivo = null;
+  const o = tactil.objetivo3, s = T3.ship;
+  if (!o || m.x || m.y) {
+    if (m.x || m.y) tactil.objetivo3 = null;
+    return m;
+  }
+  // los mismos topes de velocidad que updateTubeShip (cilindro.js), un poco más con el dedo
+  const giro = (player.focus ? 240 : 480) / flyR(), avance = player.focus ? 150 : 300;
+  const tope = TACTIL.VELOCIDAD;
+  const x = clamp(((o.a - s.a) * 60) / giro, -tope, tope);
+  const y = s.auto ? 0 : clamp((-(o.z - s.z) * 60) / avance, -tope, tope);
+  s.va = x * giro;          // sin la inercia del teclado: la nave va pegada al dedo
+  s.vz = -y * avance;
+  if (!tactil.dedo && Math.abs(o.a - s.a) * flyR() < 0.5 && Math.abs(o.z - s.z) < 0.5) tactil.objetivo3 = null;
+  return { x, y };
+}
+
+// Durante las cinemáticas (y al perder una vida) la nave se mueve sola: el
+// dedo vuelve a contar desde donde quede.
+const naveTubo = updateTubeShip;
+updateTubeShip = function (dt) {
+  if (!player.controllable || !player.alive || PHASES[T3.phase].locked) tactil.objetivo3 = null;
+  naveTubo(dt);
+};
+
+// ── Calidad del 3D: arranca en unos 900 puntos de alto, que en una pantalla de
+// celular se ve igual que más, y baja sola si el teléfono no llega.
+G3.scale = 0.7;
+G3.steps = [0.52, 0.38];
+
 // ── El dedo ──
 const esBoton = (t) => t && t.closest && t.closest("button, #girar");
 
@@ -95,7 +161,7 @@ addEventListener("pointerdown", (e) => {
   // t0: la hora del evento, no la de ahora (si un cuadro se demora, el toque no se alarga)
   tactil.dedo = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, t0: e.timeStamp, lejos: 0, dispara: jugando() };
   // arranca de donde iba la nave (o de donde está)
-  if (jugando()) tactil.objetivo = tactil.objetivo ? { ...tactil.objetivo } : { x: player.x, y: player.y };
+  if (jugando() && !T3.on) tactil.objetivo = tactil.objetivo ? { ...tactil.objetivo } : { x: player.x, y: player.y };
 }, { passive: false });
 
 addEventListener("pointermove", (e) => {
@@ -109,6 +175,10 @@ addEventListener("pointermove", (e) => {
   d.lejos = Math.max(d.lejos, Math.hypot(e.clientX - d.x0, e.clientY - d.y0));
   if (!jugando()) return;
   d.dispara = true;
+  if (T3.on) {
+    if (player.controllable && !PHASES[T3.phase].locked) correr3D(dx * k, dy * k);
+    return;
+  }
   const o = tactil.objetivo || (tactil.objetivo = { x: player.x, y: player.y });
   o.x = clamp(o.x + dx * k, 26, W - 26);   // los mismos límites que la nave (player.js)
   o.y = clamp(o.y + dy * k, 70, H - 66);
@@ -169,6 +239,7 @@ function actualizarControles() {
   const carga = player.superActive > 0 ? player.superActive / 3.6 : player.charge / player.maxCharge;
   const estado = [libre, enJuego, game.paused, player.superReady, Math.round(carga * 20), player.bombs, tactil.precision, audio.muted].join();
   if (!enJuego || game.paused) tactil.objetivo = tactil.dedo ? tactil.objetivo : null;
+  if (!T3.on) tactil.objetivo3 = null;
   mantenerPantalla(jugando());
   if (estado === visto) return;
   visto = estado;
@@ -201,6 +272,19 @@ useBomb = function (...args) {
   const antes = player.bombs;
   tormentaJuego(...args);
   if (player.bombs < antes) vibrar([20, 30, 50]);
+};
+
+const tormentaTubo = tubeBomb;
+tubeBomb = function (...args) {
+  const antes = player.bombs;
+  tormentaTubo(...args);
+  if (player.bombs < antes) vibrar([20, 30, 50]);
+};
+// el mapa que se rompe se siente en la mano
+const romperMapa = startTube;
+startTube = function (...args) {
+  romperMapa(...args);
+  vibrar([40, 60, 40, 60, 120]);
 };
 
 // ── Que la pantalla no se apague mientras se juega ──

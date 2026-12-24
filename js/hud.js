@@ -244,7 +244,7 @@ function drawTitleScreen() {
   drawText("↑ ↓ episodio   ·   ← → dificultad", W / 2, 571, 11, "rgba(232, 247, 255, 0.55)", "center", { outline: false });
 
   // Controles.
-  drawPanel(28, 584, W - 56, 124, "rgba(255, 207, 122, 0.35)");
+  drawPanel(28, 580, W - 56, 101, "rgba(255, 207, 122, 0.35)");
   const rows = [
     ["Mover", "WASD / flechas"],
     ["Disparar", "Espacio (mantener)"],
@@ -253,10 +253,13 @@ function drawTitleScreen() {
     ["Pausa", "P / Esc  ·  Sonido: M  ·  Pantalla: F"]
   ];
   rows.forEach(([a, b], i) => {
-    drawText(a, 48, 608 + i * 22, 12, "#ffe2a8", "left", { outline: false });
-    drawText(b, 140, 608 + i * 22, 12, "rgba(232, 247, 255, 0.85)", "left", { outline: false });
+    drawText(a, 48, 599 + i * 18, 12, "#ffe2a8", "left", { outline: false });
+    drawText(b, 140, 599 + i * 18, 12, "rgba(232, 247, 255, 0.85)", "left", { outline: false });
   });
-  drawText(audio.muted ? "Sonido: apagado (M)" : "", W - 14, H - 10, 10, "rgba(232, 247, 255, 0.5)", "right", { outline: false });
+  // Créditos.
+  drawText("Creado por: Dr. Emilio Villafañez", W / 2, 697, 12.5, "#ffe2a8", "center", { outline: false });
+  drawText("Escuela de Arqueología (UNCA) - Fundación Azara - CONICET", W / 2, 712, 11.5, "rgba(232, 247, 255, 0.8)", "center", { outline: false });
+  drawText(audio.muted ? "Sonido: apagado (M)" : "", W - 14, 20, 10, "rgba(232, 247, 255, 0.5)", "right", { outline: false });
 }
 
 function drawStageIntro() {
@@ -324,7 +327,7 @@ function drawClearScreen() {
   ctx.fillRect(0, 0, W, H);
   ctx.restore();
   if (a < 1) return;
-  const rows = statRows(game.stats, game.stageTime);
+  const rows = statRows(game.stats, game.stageTime + game.tubeTime);
   rows.push(["Puntos del episodio", formatScore(game.score - game.stageStartScore), "#ffe2a8"]);
   const last = game.stageIndex >= STAGES.length - 1;
   drawStatsPanel(150, rows, s.restored, s.next, last ? "ENTER para ver el final" : "ENTER para continuar", "rgba(255, 207, 122, 0.55)");
@@ -338,7 +341,7 @@ function drawGameOverScreen() {
   ctx.fillRect(0, 0, W, H);
   ctx.restore();
   if (a < 1) return;
-  const rows = statRows(game.stats, game.stageTime);
+  const rows = statRows(game.stats, game.stageTime + game.tubeTime);
   rows.push(["Puntos", formatScore(game.score), "#ffe2a8"]);
   drawStatsPanel(140, rows, "Nave purificada", world.stage.region, "ENTER reintentar  ·  T título", "rgba(255, 120, 90, 0.55)");
 }
