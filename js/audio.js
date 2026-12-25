@@ -1,5 +1,5 @@
 "use strict";
-// Sonido: música por episodio y efectos sintetizados en el momento (no hay
+// Sonido: música por región y efectos sintetizados en el momento (no hay
 // archivos de efectos; cada sonido se arma con osciladores y ruido filtrado).
 
 const audio = {

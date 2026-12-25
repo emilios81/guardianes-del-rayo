@@ -1,9 +1,10 @@
 "use strict";
-// Los mundos 2.5D: lo común a los tres episodios y el cilindro de las Yungas.
+// Los mundos 2.5D: lo común a las tres regiones y el cilindro de las Yungas.
 // La quebrada de los Valles y el planeta y la caldera de la Puna están en mundos.js.
 //
-// En un nivel con "tube" (js/stages.js) aparecen sellos en el suelo. Al romper uno, la tierra
-// se raja, el mapa se despega y se enrolla en un cilindro. El recorrido:
+// En una pantalla con "tube" (js/niveles.js) aparecen sellos en el suelo. Al romper uno, la tierra
+// se raja, el mapa se despega y se enrolla en un cilindro. El recorrido (la segunda
+// pantalla salta del lomo al vuelco; la tercera termina en la serpiente):
 //
 //   quiebre      la cámara baja de "visto desde arriba" a "visto desde atrás"
 //   lomo         se vuela por afuera del cilindro, girando 360 grados
@@ -56,15 +57,15 @@ const LOOK = {
   tunel: { fog: [0.2, 0.52, 0.5], deep: [0.01, 0.04, 0.05], rim: [0.3, 0.9, 0.8], fogD: 1500, inside: 1, veins: 0.75, relief: 20, bloom: 1 }
 };
 
-// Un mundo por episodio (stage.tube.world):
+// Los mundos (stage.tube.world):
 //   first     tramo con el que empieza       seal    qué se rompe en el suelo
 //   look      colores al despegarse          color   color de las grietas
-//   g0 / g1   saturación, brillo y contraste del dibujo: en 2D y ya en 3D
-//   exit      desde qué forma se vuelve a aplanar al final
+//   g1        saturación, brillo y contraste del dibujo en 3D (en 2D, el "tone" de la pantalla)
+//   exit      desde qué forma se vuelve a aplanar al final (la pantalla puede traer la suya)
 //   tex       imágenes que tienen que estar en la placa
 const WORLDS = {
   cilindro: {
-    first: "quiebre", look: "lomo", seal: "sello", color: "purple", g0: [0.72, 0.68, 1.06], g1: [0.92, 0.92, 1.2],
+    first: "quiebre", look: "lomo", seal: "sello", color: "purple", g1: [0.92, 0.92, 1.2],
     exit: { cam: "tunel", look: "lomo", white: [1, 0.98, 0.9] }, tex: ["bat", "insect", "beetle", "macaw", "eagle", "macawShot", "eagleShot", "orbShot", "pumaCore", "serpCabeza"]
   }
 };
@@ -198,12 +199,17 @@ function resetTube() {
   if (s && s.tube && T3.ready && G3.ok) worldReady(worldOf(s), s);
 }
 
-// Las imágenes de cada mundo suben a la placa al empezar su episodio.
+// Las imágenes de cada mundo suben a la placa al empezar su pantalla. De los
+// fondos queda uno solo por vez.
 function worldReady(w, stage) {
-  if (w.ready) return true;
-  if (TEX_FROM_DATA && ![stage.background, ...w.tex].every((k) => texData[k])) return false;
+  const bg = stage.background;
+  if (w.ready && G3.tex[bg]) return true;
+  if (!sprites[bg]) return false; // todavía está llegando
+  if (TEX_FROM_DATA && ![bg, ...w.tex].every((k) => texData[k])) return false;
   for (const k of w.tex) g3Texture(k);
-  g3Texture(stage.background, true);
+  if (T3.ground && T3.ground !== bg) g3Forget(T3.ground);
+  T3.ground = bg;
+  g3Texture(bg, true);
   return (w.ready = true);
 }
 
@@ -213,9 +219,9 @@ function initTube() {
   initWorldSprites();
   if (!g3Init()) return;
   g3LoadTextureData((ok) => {
-    if (T3.ready) return; // llegaron las imágenes de otro episodio
+    if (T3.ready) return; // llegaron las imágenes de otra pantalla
     if (texData.serpCabeza) sprites.serpCabeza = makeSprite(texData.serpCabeza, null);
-    if (ok === false || !sprites.serpCabeza || (TEX_FROM_DATA && !texData.bgYungas)) return;
+    if (ok === false || !sprites.serpCabeza || (TEX_FROM_DATA && !texData.player)) return;
     try {
       for (const key of ["player", "powerShot", "powerLife", "bombIcon"]) g3Texture(key);
       T3.ready = true;
@@ -227,7 +233,8 @@ function initTube() {
 
 // ---------- Empezar y terminar ----------
 function startTube(x, y) {
-  const w = worldOf(STAGES[game.stageIndex]);
+  const stage = STAGES[game.stageIndex];
+  const w = { ...worldOf(stage), g0: stage.tone, exit: stage.tube.exit || worldOf(stage).exit };
   for (const e of enemies) {
     if (e.dead || e.type === w.seal) continue;
     if (e.onScreen && !e.snake) purifyEffect(e.spr, e.x, e.y, e.size, e.rot + e.def.facing, e.sx, e.sy, false);
@@ -298,10 +305,14 @@ function finishTube() {
 }
 
 function setPhase(name) {
+  // Cada pantalla puede saltear tramos y cambiarles el guion y la duración.
+  const { path = {}, scripts = {}, ends = {} } = STAGES[game.stageIndex].tube;
+  name = path[T3.phase] || name;
   T3.phase = name;
   T3.pt = 0;
   T3.si = 0;
-  T3.script = PHASES[name].script || null;
+  T3.script = scripts[name] || PHASES[name].script || null;
+  T3.end = ends[name] || PHASES[name].end || 0;
   if (PHASES[name].start) PHASES[name].start();
 }
 
@@ -440,9 +451,9 @@ const PHASES = {
       lookTo("lomo", 1.4, dt);
       T3.flow = approach(T3.flow, 360, 1, dt);
       T3.bendAmt = 1;
-      game.progress = lerp(0.3, 0.45, t / 34);
+      game.progress = lerp(0.3, 0.45, t / T3.end);
       rockField(dt);
-      if (t > this.end || (t > 30 && !T3.foes.length)) setPhase("giro");
+      if (t > T3.end || (t > T3.end - 3 && !T3.foes.length)) setPhase("giro");
     }
   },
 
@@ -603,7 +614,7 @@ const PHASES = {
       T3.bendAmt = 1.6;
       T3.radial = approach(T3.radial, 0.022, 2, dt);
       game.progress = lerp(0.6, 0.8, t / 33);
-      if (t > this.end || (t > 30 && !T3.foes.length)) setPhase("luz");
+      if (t > T3.end || (t > T3.end - 3 && !T3.foes.length)) setPhase("luz");
     }
   },
 
@@ -649,6 +660,7 @@ const PHASES = {
       T3.fixed = false;
       T3.limA = 0;
       T3.foes.length = T3.shots.length = T3.roots.length = T3.rocks.length = T3.lines.length = T3.bolts.length = 0;
+      Object.assign(T3, { loop: 0, reach: 1700, vanDir: null });
       Object.assign(T3, { aC: 0, U0: 0.5, uS: 1, vS: -1, bendSign: 1, bendX: 0, bendY: 0, bendAmt: 0, flowAdd: 0 });
       T3.ship.a = 0;
       T3.ship.va = 0;
@@ -670,7 +682,7 @@ const PHASES = {
       const c = T3.cam;
       T3.white = 1 - ss(t / 1.1);
       T3.radial = 0.3 * (1 - ss(t / 1.2));
-      if (T3.exit.shape) T3.exit.shape(ss(t / 2.7), dt);
+      if (T3.exit.shape) T3.exit.shape(ss(t / 2.7));
       else {
         T3.roll = lerp(-1, 0, ss(t / 2.7));
         T3.L = lerp(L_IN, L_OUT, u);
@@ -955,14 +967,17 @@ function tubeBomb() {
 // ---------- Enemigos ----------
 function spawnFoe(type, mode, o) {
   const def = ENEMY_DEFS[type];
-  const size = def.size * ENEMY_SCALE * SPR3 * (o.scale || 1);
+  // Los que van en ronda o en tropilla no pueden ir uno más rápido que el otro.
+  let trait = rollTrait(type);
+  if (trait && trait.tempo && ["ring", "halo", "trot", "road"].includes(mode)) trait = null;
+  const size = def.size * ENEMY_SCALE * SPR3 * (o.scale || 1) * ((trait && trait.grow) || 1);
   const box = spriteBox(sprites[def.sprite], size);
   const e = {
-    type, def, mode, size, rx: box.w * def.hit[0], ry: box.h * def.hit[1],
+    type, def, mode, trait, key: traitKey(def.sprite, trait), size, rx: box.w * def.hit[0], ry: box.h * def.hit[1],
     a: o.a, h: o.h ?? FLY_H, z: o.z, pa: o.a, pz: o.z, rot: o.rot ?? 0, sx: 1, t: 0, st: 0, state: o.state || "in",
     flash: 0, tele: 0, dead: false, drop: o.drop || null, fade: 0, laps: o.laps || 0, d: o
   };
-  e.hp = Math.max(1, Math.round(def.hp * diff.enemyHp));
+  e.hp = Math.max(1, Math.round(def.hp * ((trait && trait.hp) || 1) * diff.enemyHp));
   T3.foes.push(e);
   return e;
 }
@@ -1132,14 +1147,34 @@ function go(e, state) {
   e.tele = 0;
 }
 
-function updateFoes(dt) {
+// Lo mismo que en el nivel plano: los violetas tiran y los rojos estallan.
+function foeTraitShot(e, dt) {
+  const gap = e.z - T3.ship.z;
+  if (!e.trait.shoots || e.ghost || e.shotsLeft === 0 || !canAttack() || gap < 230 || gap > 760) return;
+  e.shotIn = (e.shotIn ?? rand(0.45, 0.9)) - dt;
+  if (e.shotIn < 0.45) e.tele = Math.max(e.tele, 1 - Math.max(0, e.shotIn) / 0.45);
+  if (e.shotIn > 0) return;
+  e.shotsLeft = (e.shotsLeft ?? 2) - 1;
+  e.shotIn = 1.6 / diff.fireRate;
+  fan3("hechizo", e, 0, 0, 290);
+}
+function foeTraitBurst(e) {
+  if (!canAttack() || Math.hypot(arcTo(e.a, T3.ship.a), e.z - T3.ship.z) < 230) return;
+  const n = scaled(e.trait.burst, diff.density, 3);
+  const off = rand(0, TAU);
+  for (let i = 0; i < n; i++) shoot3("ember", e.a, e.z, off + (i / n) * TAU, 185 * difficultyMul());
+}
+
+function updateFoes(step) {
   for (const e of T3.foes) {
+    const dt = step * ((e.trait && e.trait.tempo) || 1);
     e.t += dt;
     e.st += dt;
     e.fade = Math.min(1, e.fade + dt * 2.5);
     e.pa = e.a;
     e.pz = e.z;
     FOES[e.mode](e, dt);
+    if (e.trait) foeTraitShot(e, dt);
     e.flash = Math.max(0, e.flash - dt);
     const va = (wrapPi(e.a - e.pa) * flyR()) / Math.max(dt, 1e-4);
     const vz = (e.z - e.pz) / Math.max(dt, 1e-4);
@@ -1181,21 +1216,23 @@ function hurtFoe(e, amount) {
   const p = g3Project(g3Warp(relD(e.a), e.h, e.z));
   game.stats.enemiesDestroyed++;
   registerKill();
-  addScore(def.points, p.x, p.y - 14, true);
+  addScore(Math.round((def.points * ((e.trait && e.trait.points) || 1)) / 5) * 5, p.x, p.y - 14, true);
   addCharge(def.charge);
   sfx(def.heavy ? "destroyHeavy" : "destroySmall", 0.035);
   sfx("purify", 0.045);
   boom3(e.a, e.h, e.z, def.heavy ? 1.7 : 1, C3.cyan);
   if (def.onBreak3) def.onBreak3(e);
-  else addPart({ k: "w", spr: def.sprite, rot: e.rot + def.facing, a: e.a, h: e.h, z: e.z, life: 0.3, size: e.size, grow: 1.6, al: 0.9 });
+  else addPart({ k: "w", spr: e.key, rot: e.rot + def.facing, a: e.a, h: e.h, z: e.z, life: 0.3, size: e.size, grow: 1.6, al: 0.9 });
+  if (e.trait && e.trait.burst) foeTraitBurst(e);
   addShake(def.heavy ? 0.28 : 0.07);
   if (def.heavy) hitStop(0.04);
   // Mismas ayudas que en el nivel plano.
   if (e.drop) dropTube(e.drop, e.a, e.z);
   else {
     const shotOut = T3.drops.some((it) => it.kind === "shot");
-    const pShot = shotOut || player.powerLevel >= 3 ? 0 : def.drop * (player.powerLevel > 1 ? 0.45 : 1) + 0.015;
-    const pLife = player.health < player.maxHealth ? (def.heavy ? 0.12 : 0.045) * diff.heal : 0;
+    const extra = (e.trait && e.trait.drop) || 0;
+    const pShot = shotOut || player.powerLevel >= 3 ? 0 : (def.drop + extra) * (player.powerLevel > 1 ? 0.45 : 1) + 0.015;
+    const pLife = player.health < player.maxHealth ? ((def.heavy ? 0.12 : 0.045) + extra * 0.5) * diff.heal : 0;
     const r = Math.random();
     if (r < pShot) dropTube("shot", e.a, e.z);
     else if (r < pShot + pLife) dropTube("life", e.a, e.z);
@@ -1799,7 +1836,7 @@ function buildScene() {
     const p = vmad(f.p, f.T, jit);
     // Resplandor por detrás: recorta la silueta contra el suelo oscuro.
     g3Glow(vmad(p, f.N, -6), e.size * 0.62, FOE_AURA[e.type] || C3.purple, (FOE_DARK.has(e.type) ? 0.5 : 0.28) * fade);
-    drawThick(e.def.sprite, p, f.T, up, e.size * (e.pop ?? 1), e.rot + e.def.facing, e.sx, 4, 2.2, fade * (e.pop ?? 1), e.flash > 0 ? 0.85 : 0.03, FOE_DARK.has(e.type) ? [1.35, 1.35, 1.35] : null);
+    drawThick(e.key, p, f.T, up, e.size * (e.pop ?? 1), e.rot + e.def.facing, e.sx, 4, 2.2, fade * (e.pop ?? 1), e.flash > 0 ? 0.85 : 0.03, FOE_DARK.has(e.type) ? [1.35, 1.35, 1.35] : null);
     if (i < 10) g3Blob(relD(e.a), e.z, e.rx * 1.1, 0.5 * fade);
     if (e.tele > 0.02) {
       const col = C3[e.def.teleColor || "cyan"];
@@ -2050,6 +2087,13 @@ function drawTubeHUD() {
     drawText(b.text, W / 2 - slide, 236, b.text.length > 18 ? 25 : 31, b.color, "center", { alpha: a, font: FONT_TITLE, glow: b.color, glowBlur: 16 });
     if (b.sub) drawText(b.sub, W / 2 + slide, 262, 14, "#e8fbff", "center", { alpha: a, spacing: 1 });
   }
+}
+
+// La pantalla donde se juega cada tramo (los que no figuran son del cilindro).
+function tubeStageFor(name) {
+  if (["giro", "fuga", "giro2", "serpiente"].includes(name)) return stageAt(0, 2);
+  const p = PHASES[name];
+  return p && p.at ? stageAt(...p.at) : stageAt(0, 1);
 }
 
 // Para probar: salta directo a un tramo (?cilindro=tunel, por ejemplo).

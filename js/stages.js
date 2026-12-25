@@ -1,98 +1,7 @@
 "use strict";
-// Episodios: fondo, música, niebla, partículas de ambiente y el guion de
-// oleadas de cada nivel. El fondo avanza hasta llegar arriba de todo justo
-// cuando aparece el jefe (en los Valles, el templo del Puma).
-
-const STAGES = [
-  {
-    id: "yungas",
-    episode: "Episodio 1",
-    region: "Yungas",
-    subtitle: "Ceja de selva",
-    background: "bgYungas",
-    music: ["musica/cap 1-yungas/yungas.mp3", "musica/yungas.mp3"],
-    mist: { tint: null, alpha: 0.2, speed: 2.0, top: true },
-    ambient: "spores",
-    dust: [70, 110, 80],
-    accent: "#8ff5c0",
-    bossTime: 58,
-    boss: "yungas",
-    restored: "Yungas restauradas",
-    // Mundo cilíndrico (js/cilindro.js): segundos en que aparece un sello en el
-    // suelo. Si se rompe uno, el mapa se enrolla; al volver, el nivel sigue
-    // desde "resume" (las últimas oleadas y el jefe).
-    tube: { world: "cilindro", seals: [4, 21, 37], resume: 50 },
-    next: "Próximo: Valles y Quebradas",
-    prewarm: ["bat", "insect", "beetle", "macaw", "eagle"],
-    // Relleno: grupitos que salen entre oleadas para que la pantalla no quede vacía
-    // (cada cuánto, según diff.fillerEvery). Solo bichos livianos, que disparan
-    // poco o nada: los que tiran abanicos quedan en las oleadas del guion.
-    filler: [["murcielagos", { n: 3 }], ["enjambre", { n: 6 }], ["escarabajos", { n: 2 }]],
-    waves: [
-      [1.0, "murcielagos", { n: 3 }],
-      [4.0, "enjambre", { n: 5 }],
-      [7.5, "guacamayos", { n: 1, drop: "shot" }],
-      [10.5, "murcielagos", { n: 4 }],
-      [13.5, "escarabajos", { n: 2 }],
-      [16.5, "enjambre", { n: 6 }],
-      [19.5, "guacamayos", { n: 2 }],
-      [23.0, "aguila", { n: 1, drop: "shot" }],
-      [27.0, "murcielagos", { n: 5 }],
-      [30.0, "escarabajos", { n: 3 }],
-      [32.5, "enjambre", { n: 6 }],
-      [35.0, "guacamayos", { n: 1 }],
-      [37.5, "aguila", { n: 1 }],
-      [39.0, "murcielagos", { n: 3 }],
-      [42.5, "enjambre", { n: 7 }],
-      [45.5, "escarabajos", { n: 3 }],
-      [47.5, "guacamayos", { n: 2, drop: "life" }],
-      [50.5, "aguila", { n: 2 }],
-      [54.0, "murcielagos", { n: 6 }]
-    ]
-  },
-  {
-    id: "valles",
-    episode: "Episodio 2",
-    region: "Valles y Quebradas",
-    subtitle: "Valles intermontanos",
-    background: "bgValles",
-    music: ["musica/cap 2-valles y quebradas/Ascent_To_The_Sun_Temple.mp3"],
-    mist: { tint: "#c08a58", tintAmount: 0.6, alpha: 0.2, speed: 2.3, top: false },
-    ambient: "dust",
-    dust: [150, 112, 72],
-    accent: "#ffcf8a",
-    bossTime: 62,
-    boss: "puma",
-    restored: "Valles restaurados",
-    // La quebrada (js/mundos.js): se rompe el tapón de rocas.
-    tube: { world: "quebrada", seals: [5, 21, 36], resume: 50 },
-    next: "Próximo: Puna",
-    prewarm: ["zorro", "lagarto", "vizcacha", "quirquincho"],
-    filler: [["zorros", { n: 3 }], ["zorros", { n: 4 }], ["lagartos", { n: 3 }]],
-    waves: [
-      [1.0, "zorros", { n: 3, side: -1 }],
-      [4.5, "lagartos", { n: 3 }],
-      [8.0, "zorros", { n: 4, side: 1 }],
-      [11.5, "vizcachas", { n: 2, drop: "shot" }],
-      [15.5, "quirquinchos", { n: 1 }],
-      [17.5, "zorros", { n: 3, side: -1 }],
-      [21.0, "serpientes", { n: 1 }],
-      [25.0, "lagartos", { n: 4 }],
-      [27.5, "vizcachas", { n: 1 }],
-      [31.0, "zorros", { n: 3, side: -1 }],
-      [31.8, "zorros", { n: 3, side: 1 }],
-      [35.0, "quirquinchos", { n: 2, drop: "shot" }],
-      [39.0, "serpientes", { n: 1 }],
-      [40.5, "lagartos", { n: 3 }],
-      [44.0, "vizcachas", { n: 3 }],
-      [48.0, "zorros", { n: 5 }],
-      [50.5, "quirquinchos", { n: 1, drop: "life" }],
-      [51.0, "vizcachas", { n: 2 }],
-      [55.0, "serpientes", { n: 2 }],
-      [58.0, "lagartos", { n: 5 }]
-    ]
-  }
-];
+// Oleadas y mundo plano: el fondo que avanza, la niebla y las partículas de
+// ambiente. Qué oleada sale en cada pantalla está en niveles.js. El fondo llega
+// arriba de todo justo cuando aparece el jefe.
 
 // ---------- Oleadas ----------
 const WAVES = {
@@ -157,8 +66,9 @@ const world = { scroll: 0, travel: 0, speed: 0, drawnH: 0, mist: [], mistT: 0, a
 
 function setupWorld(stage) {
   world.stage = stage;
-  const bg = sprites[stage.background];
-  world.drawnH = bg ? bg.oh * (W / bg.ow) : H;
+  loadBackground(stage.background);
+  const size = backgroundSize(stage.background);
+  world.drawnH = size ? size[1] * (W / size[0]) : H;
   world.travel = Math.max(0, world.drawnH - H);
   world.speed = world.travel / (stage.bossTime + 3);
   world.scroll = 0;
@@ -166,7 +76,7 @@ function setupWorld(stage) {
   world.ambient = [];
   world.mistT = 0;
   world.softMist = softMistCanvas(stage.mist.tint, stage.mist.tintAmount || 0);
-  processedBackground(stage.background, stage.bgFilter);
+  processedBackground(stage.background, stage.tone);
   world.snow = false;
   world.groundV = 0;
   // Niebla ya presente al empezar.
@@ -207,8 +117,7 @@ function updateWorld(dt) {
   const push = Math.max(0, player.thrust) * (player.visible ? 1 : 0);
   const before = world.scroll;
   if (world.scroll < world.travel) {
-    // Con un jefe en pantalla el suelo avanza más lento (con el jefe intermedio, mucho más).
-    const slow = boss ? (boss.def.midboss ? 0.3 : 0.6) : 1;
+    const slow = boss ? 0.6 : 1; // con el jefe en pantalla el suelo avanza más lento
     world.scroll = Math.min(world.travel, world.scroll + world.speed * (1 + push * 0.12) * slow * dt);
   }
   // Velocidad del suelo en pantalla: la usan los enemigos que caminan o están en el piso.
@@ -222,19 +131,33 @@ function updateWorld(dt) {
     world.mistT = rand(2.2, 3.6);
     spawnMist();
   }
-  // Partículas de ambiente: esporas brillantes (Yungas), polvo (Valles), viento o nieve (Puna).
+  // Partículas de ambiente: esporas, lluvia o luciérnagas (Yungas), polvo (Valles),
+  // viento, ceniza o nieve (Puna).
   const kind = world.snow ? "snow" : s.ambient;
-  const target = kind === "snow" ? 70 : kind === "wind" ? 18 : 26;
+  const target = { snow: 70, wind: 18, rain: 64, ash: 44, fireflies: 20 }[kind] || 26;
   while (world.ambient.length < target) {
     const first = game.stageTime < 0.1 && world.ambient.length < target * 0.8;
-    if (kind === "wind") {
+    if (kind === "rain") {
+      world.ambient.push({ kind, x: rand(-20, W + 120), y: first ? rand(-H, H) : rand(-160, -10), vx: -150, vy: rand(820, 1080), len: rand(14, 26), a: rand(0.16, 0.38), sway: 0, size: 1 });
+    } else if (kind === "fireflies") {
+      world.ambient.push({ kind, x: rand(0, W), y: first ? rand(0, H) : rand(-30, H * 0.5), vy: rand(6, 20), sway: rand(0, TAU), dir: rand(0, TAU), size: rand(1.8, 3), a: rand(0.6, 1), age: first ? 2 : 0 });
+    } else if (kind === "wind") {
       world.ambient.push({ kind, x: first ? rand(0, W) : rand(-140, -10), y: first ? rand(0, H) : rand(-60, H * 0.85), vx: rand(260, 420), vy: rand(60, 120), len: rand(14, 34), a: rand(0.12, 0.3), sway: 0, size: 1 });
     } else {
       world.ambient.push({ kind, x: rand(0, W), y: first || kind === "snow" && chance(0.3) ? rand(0, H) : rand(-30, -5), vy: kind === "snow" ? rand(30, 70) : rand(18, 45), sway: rand(0, TAU), size: kind === "snow" ? rand(1.5, 3.2) : rand(1.2, 2.6), a: rand(0.3, 0.8) });
     }
   }
   for (const p of world.ambient) {
-    if (p.kind === "wind") {
+    if (p.kind === "fireflies") {
+      // Vuelan sin rumbo: cambian de dirección de a poco.
+      p.age += dt;
+      p.sway += dt * 2.6;
+      p.dir += rand(-4, 4) * dt;
+      p.x += Math.cos(p.dir) * 26 * dt;
+      p.y += (Math.sin(p.dir) * 20 + p.vy + mistSpeed * 0.12) * dt;
+      continue;
+    }
+    if (p.kind === "wind" || p.kind === "rain") {
       p.x += p.vx * dt;
       p.y += p.vy * dt;
       continue;
@@ -248,7 +171,7 @@ function updateWorld(dt) {
 
 function drawWorld() {
   const s = world.stage;
-  const bg = s && processedBackground(s.background, s.bgFilter);
+  const bg = s && processedBackground(s.background, s.tone);
   if (!bg) {
     ctx.fillStyle = "#101814";
     ctx.fillRect(0, 0, W, H);
@@ -291,9 +214,9 @@ function drawAmbient() {
       ctx.fill();
     }
     ctx.restore();
-  } else if (s.ambient === "wind") {
+  } else if (s.ambient === "wind" || s.ambient === "rain") {
     ctx.save();
-    ctx.strokeStyle = "#f1e9dc";
+    ctx.strokeStyle = s.ambient === "rain" ? "#b9e2f2" : "#f1e9dc";
     ctx.lineWidth = 1.2;
     ctx.lineCap = "round";
     for (const p of world.ambient) {
@@ -305,6 +228,24 @@ function drawAmbient() {
       ctx.stroke();
     }
     ctx.restore();
+  } else if (s.ambient === "fireflies") {
+    additive(() => {
+      for (const p of world.ambient) {
+        const on = Math.max(0, Math.sin(p.sway)) * Math.min(1, p.age);
+        glow(GLOW.gold, p.x, p.y, p.size * 7, p.a * on * 0.55);
+        glow(GLOW.green, p.x, p.y, p.size * 2.4, p.a * on);
+      }
+    });
+  } else if (s.ambient === "ash") {
+    ctx.save();
+    ctx.fillStyle = "#b9b2ae";
+    world.ambient.forEach((p, i) => {
+      if (i % 4 === 0) return;
+      ctx.globalAlpha = p.a * 0.55;
+      ctx.fillRect(p.x, p.y, p.size, p.size);
+    });
+    ctx.restore();
+    additive(() => world.ambient.forEach((p, i) => i % 4 === 0 && glow(GLOW.orange, p.x, p.y, p.size * 3, p.a * 0.8)));
   } else if (s.ambient === "spores") {
     additive(() => {
       for (const p of world.ambient) glow(GLOW.green, p.x, p.y, p.size * 3, p.a * (0.6 + 0.4 * Math.sin(p.sway * 3)));

@@ -73,7 +73,6 @@ const ASSET_FILES = {
   pumaRain15: "assets/valles y quebradas/Lluvia De Piedras Sagradas-15.png",
 
   // Episodio 3: Puna (imágenes hechas con ChatGPT; proyectiles dibujados por código)
-  bgPuna: "assets/puna/Fondo Puna.png",
   vicuna: "assets/puna/Vicuña.png",
   suri: "assets/puna/Suri.png",
   parina: "assets/puna/Parina.png",
@@ -87,7 +86,24 @@ const ASSET_FILES = {
   spitShot: "assets/puna/Escupida de llama.png",
   lavaBomb: "assets/puna/Bomba de lava.png",
   featherShot: "assets/puna/Pluma de condor.png",
-  lavaFlow: "assets/puna/Colada de lava.png"
+  lavaFlow: "assets/puna/Colada de lava.png",
+
+  // Fondos de las otras pantallas (los arma tools/armar_pantallas.py)
+  bgYungas1: "assets/pantallas/bgYungas1.png",
+  bgYungas2: "assets/pantallas/bgYungas2.png",
+  bgValles1: "assets/pantallas/bgValles1.png",
+  bgValles2: "assets/pantallas/bgValles2.png",
+  bgPuna1: "assets/pantallas/bgPuna1.png",
+  bgPuna2: "assets/pantallas/bgPuna2.png",
+  bgPuna3: "assets/pantallas/bgPuna3.png",
+
+  // Jefes de pantalla: los mismos dibujos, guardados más grandes
+  jefeGuacamayo: "assets/nave_guacamayo.png",
+  jefeAguila: "assets/nave_aguila.png",
+  jefeQuirquincho: "assets/valles y quebradas/Quirquincho Blindado.png",
+  jefeBolita: "assets/valles y quebradas/Disparo Del Quirquincho Blindado-1.png",
+  jefeZorro: "assets/valles y quebradas/Zorro de Quebrada.png",
+  jefeSuri: "assets/puna/Suri.png"
 };
 
 const sprites = {};
@@ -120,6 +136,8 @@ function loadAssets(onReady) {
   loading.optimized = Object.keys(meta).length > 0;
   const keys = new Set(Object.keys(ASSET_FILES));
   for (const key of Object.keys(meta)) keys.add(key);
+  // Los fondos son grandes y son nueve: se cargan aparte, a medida que hacen falta.
+  for (const key of keys) if (isBackground(key)) keys.delete(key);
   loading.total = keys.size;
 
   const finish = () => {
@@ -130,31 +148,69 @@ function loadAssets(onReady) {
     }
   };
 
-  for (const key of keys) {
-    const m = meta[key];
-    const original = ASSET_FILES[key];
-    let usingOptimized = !!m;
-    const img = new Image();
-    img.decoding = "async";
-    img.onload = () => {
-      sprites[key] = makeSprite(img, usingOptimized ? m : null);
-      // Pedir la decodificación por adelantado (sin esperarla: en pestañas en
-      // segundo plano el navegador la demora y el juego quedaría "cargando").
-      if (img.decode) img.decode().catch(() => {});
-      finish();
-    };
-    img.onerror = () => {
-      if (usingOptimized && original) {
-        usingOptimized = false;
-        img.src = encodeURI(original);
-        return;
-      }
-      loading.failed.push(key);
-      console.warn("No se pudo cargar la imagen", key);
-      finish();
-    };
-    img.src = encodeURI(usingOptimized ? `assets-opt/${m.file}` : original);
+  for (const key of keys) loadSprite(key, finish);
+}
+
+function loadSprite(key, done) {
+  const m = ((window.SPRITE_META && window.SPRITE_META.sprites) || {})[key];
+  const original = ASSET_FILES[key];
+  let usingOptimized = !!m;
+  const img = new Image();
+  img.decoding = "async";
+  img.onload = () => {
+    sprites[key] = makeSprite(img, usingOptimized ? m : null);
+    // Pedir la decodificación por adelantado (sin esperarla: en pestañas en
+    // segundo plano el navegador la demora y el juego quedaría "cargando").
+    if (img.decode) img.decode().catch(() => {});
+    done();
+  };
+  img.onerror = () => {
+    if (usingOptimized && original) {
+      usingOptimized = false;
+      img.src = encodeURI(original);
+      return;
+    }
+    loading.failed.push(key);
+    console.warn("No se pudo cargar la imagen", key);
+    done();
+  };
+  img.src = encodeURI(usingOptimized ? `assets-opt/${m.file}` : original);
+}
+
+// ---------- Fondos ----------
+const isBackground = (key) => key.startsWith("bg");
+const backgroundWait = {}; // clave -> funciones que esperan ese fondo
+
+// Pide un fondo (una sola vez) y avisa cuando está.
+function loadBackground(key, done) {
+  if (sprites[key] || loading.failed.includes(key)) {
+    if (done) done();
+    return;
   }
+  if (backgroundWait[key]) {
+    if (done) backgroundWait[key].push(done);
+    return;
+  }
+  backgroundWait[key] = done ? [done] : [];
+  loadSprite(key, () => {
+    const list = backgroundWait[key];
+    delete backgroundWait[key];
+    for (const fn of list) fn();
+  });
+}
+const backgroundSettled = (key) => !!sprites[key] || loading.failed.includes(key);
+
+// Con el juego ya andando, trae el resto de a uno: no traba y deja todo listo.
+function prefetchBackgrounds(keys) {
+  const next = keys.find((k) => !backgroundSettled(k));
+  if (next) loadBackground(next, () => setTimeout(() => prefetchBackgrounds(keys), 400));
+}
+
+// Medidas del dibujo, aunque todavía no haya llegado.
+function backgroundSize(key) {
+  const spr = sprites[key];
+  const m = ((window.SPRITE_META && window.SPRITE_META.sprites) || {})[key];
+  return spr ? [spr.ow, spr.oh] : m ? [m.ow, m.oh] : null;
 }
 
 // Variantes precalculadas de cada sprite: silueta blanca (destello al recibir
@@ -230,8 +286,11 @@ function initGlows() {
 
 // Fondo del nivel preprocesado: un poco más oscuro y menos saturado para que
 // las naves y los disparos se lean mejor encima.
+// Solo se guardan los dos últimos: cada uno ocupa unos 20 MB de memoria.
 const backgroundCache = {};
-function processedBackground(key, filter = "saturate(0.72) brightness(0.68) contrast(1.06)") {
+const BACKGROUND_TONE = [0.72, 0.68, 1.06]; // saturación, brillo y contraste
+function processedBackground(key, tone = BACKGROUND_TONE) {
+  const filter = `saturate(${tone[0]}) brightness(${tone[1]}) contrast(${tone[2]})`;
   const id = `${key}|${filter}`;
   if (backgroundCache[id]) return backgroundCache[id];
   const spr = sprites[key];
@@ -249,6 +308,11 @@ function processedBackground(key, filter = "saturate(0.72) brightness(0.68) cont
     x.drawImage(img, 0, 0);
     x.fillStyle = "rgba(6, 12, 10, 0.34)";
     x.fillRect(0, 0, c.width, c.height);
+  }
+  const old = Object.keys(backgroundCache);
+  if (old.length > 1) {
+    backgroundCache[old[0]].width = 0; // libera la memoria enseguida (Safari tarda)
+    delete backgroundCache[old[0]];
   }
   backgroundCache[id] = c;
   return c;

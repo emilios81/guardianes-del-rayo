@@ -43,7 +43,7 @@ function resetPlayer(full = true) {
     thrust: 1, bank: 0, recoil: 0, muzzle: 0, autopilot: null, respawning: false, dangerNear: 0,
     vx: 0, vy: 0, prevX: W / 2, prevY: H + 60
   });
-  // La mejora del rayo no pasa de un episodio al siguiente: siempre se arranca con el rayo simple.
+  // La mejora del rayo no pasa de una pantalla a la siguiente: siempre se arranca con el rayo simple.
   player.powerLevel = 1;
   player.powerTimer = 0;
   if (full) {

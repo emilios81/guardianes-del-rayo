@@ -14,6 +14,10 @@ const tactil = {
   precision: false,    // el botón ◎ quedó prendido
 };
 
+// Con el "ahorro de datos" del teléfono prendido, cada fondo se baja recién
+// cuando hace falta (si no, se van bajando todos y después se juega sin conexión)
+if (navigator.connection && navigator.connection.saveData) prefetchBackgrounds = () => {};
+
 // Lo tocable se vuelve a armar en cada cuadro, mientras se dibuja
 const renderJuego = render;
 render = function () {
@@ -60,7 +64,7 @@ function botonLienzo(x, y, w, h, texto, accion, principal = false) {
 const TEXTOS_TACTILES = {
   "ENTER o ESPACIO para despegar": "TOCÁ ACÁ PARA DESPEGAR",
   "Botón A para despegar": "TOCÁ ACÁ PARA DESPEGAR",
-  "↑ ↓ episodio   ·   ← → dificultad": "tocá un episodio y una dificultad",
+  "↑ ↓ pantalla   ·   ← → dificultad": "tocá una pantalla y una dificultad",
   "WASD / flechas": "deslizá el dedo en cualquier parte",
   "Espacio (mantener)": "con el dedo apoyado",
   "Shift (más lento, muestra el núcleo)": "botón ◎ (más lento, ves el núcleo)",
@@ -80,15 +84,13 @@ drawText = function (str, ...resto) {
   drawTextTeclado(t === undefined ? str : t, ...resto);
 };
 
-// ── Título: tocar un episodio, una dificultad o despegar ──
-function elegirEpisodio(i) {
+// ── Título: tocar una pantalla, una dificultad o despegar ──
+function elegirPantalla(i) {
   if (i === game.selected) {               // tocar el que ya estaba elegido también despega
     despegar();
     return;
   }
-  game.selected = i;
-  setupWorld(STAGES[i]);
-  world.scroll = world.travel * 0.35;
+  selectStage(i);
   sfx("menu");
 }
 
@@ -108,11 +110,21 @@ function despegar() {
 const tituloJuego = drawTitleScreen;
 drawTitleScreen = function () {
   tituloJuego();
-  STAGES.forEach((s, i) => zona(W / 2 - 170, 244 + i * 42 - 22, 340, 40, () => elegirEpisodio(i)));
-  DIFFICULTY_ORDER.forEach((id, i) => zona(W / 2 + (i - 1) * 110 - 54, 372, 108, 46, () => elegirDificultad(id)));
+  REGIONS.forEach((r, i) => {
+    // el nombre de la región lleva a su primera pantalla; las cajitas, a cada una
+    const fila = titleChip(i, 0);
+    zona(W / 2 - 170, fila.y, fila.x - (W / 2 - 170), fila.h, () => {
+      if (STAGES[game.selected].regionIndex !== i) elegirPantalla(stageAt(i, 0));
+    });
+    for (let n = 0; n < SCREENS; n++) {
+      const c = titleChip(i, n);
+      zona(c.x, c.y - 2, c.w, c.h + 4, () => elegirPantalla(stageAt(i, n)));
+    }
+  });
+  DIFFICULTY_ORDER.forEach((id, i) => zona(W / 2 + (i - 1) * 110 - 54, 383, 108, 46, () => elegirDificultad(id)));
   const di = DIFFICULTY_ORDER.indexOf(diff.id);
-  zona(W / 2 - 205, 372, 44, 46, () => elegirDificultad(DIFFICULTY_ORDER[Math.max(0, di - 1)]));
-  zona(W / 2 + 161, 372, 44, 46, () => elegirDificultad(DIFFICULTY_ORDER[Math.min(DIFFICULTY_ORDER.length - 1, di + 1)]));
+  zona(W / 2 - 205, 383, 44, 46, () => elegirDificultad(DIFFICULTY_ORDER[Math.max(0, di - 1)]));
+  zona(W / 2 + 161, 383, 44, 46, () => elegirDificultad(DIFFICULTY_ORDER[Math.min(DIFFICULTY_ORDER.length - 1, di + 1)]));
   // marco del botón de despegar, alrededor de su texto
   ctx.save();
   roundRectPath(W / 2 - 150, 535, 300, 26, 9);
@@ -131,7 +143,7 @@ drawPauseScreen = function () {
   drawText("PAUSA", W / 2, 218, 30, "#ffffff", "center", { font: FONT_TITLE, weight: 800, spacing: 4 });
   const botones = [
     ["▶  Continuar", "pause", true],
-    ["↺  Reiniciar episodio", "restart"],
+    ["↺  Reiniciar pantalla", "restart"],
     ["⌂  Volver al título", "title"],
     [audio.muted ? "🔊  Activar sonido" : "🔇  Silenciar", "mute"],
   ];

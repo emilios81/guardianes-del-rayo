@@ -1,10 +1,9 @@
 "use strict";
-// Episodio 3: la Puna de Catamarca.
-// Salar -> vega y laguna -> Campo de Piedra Pómez -> caldera del volcán.
+// Episodio 3: la Puna de Catamarca (las pantallas están en niveles.js).
 // Enemigos: tropillas de vicuñas, suris que ponen huevos, parinas en fila,
 // tuco-tucos que asoman de sus cuevas y caravanas de llamas. Peligros del
 // ambiente: tolvaneras (remolinos que empujan la nave) y ceniza volcánica.
-// Jefe intermedio: el Cóndor. Jefe final: el Guardián del Galán.
+// Jefes: el Cóndor (segunda pantalla) y el Guardián del Galán (tercera).
 
 // ---------- Imágenes derivadas ----------
 function initPunaSprites() {
@@ -273,8 +272,8 @@ BEHAVIOR.tuco = {
     e.rot = approachAngle(e.rot, clamp(angleDiff(Math.PI / 2, aimAngle(e.x, e.y)), -0.5, 0.5), 5, dt);
     const inView = e.y > 40 && e.y < H - 90;
     if (e.state === "hidden") {
-      // Con el jefe final en pantalla, los tuco-tucos escondidos se quedan en sus cuevas.
-      if (boss && !boss.def.midboss) {
+      // Con un jefe en pantalla, los tuco-tucos escondidos se quedan en sus cuevas.
+      if (boss) {
         e.escaped = true;
         return;
       }
@@ -493,9 +492,6 @@ Object.assign(WAVES, {
       const side = i % 2 ? 1 : -1;
       later(i * 1.3, () => spawnTolvanera(side < 0 ? -60 : W + 60, rand(80, 320), side < 0 ? rand(70, 100) : -rand(70, 100), rand(15, 35)));
     }
-  },
-  condor() {
-    if (!boss) startBoss("condor");
   }
 });
 
@@ -654,10 +650,10 @@ function drawHazards() {
   }
 }
 
-// ---------- Cóndor (jefe intermedio) ----------
+// ---------- Cóndor ----------
 BOSS_DEFS.condor = {
-  name: "Cóndor de la Puna", sprite: "bossCondor", size: 230, hp: 150, facing: 0, homeY: 175,
-  aura: "white", eyeColor: "red", coreColor: "cyan", midboss: true, stay: 32, shadowOffset: [46, 96],
+  name: "Cóndor de la Puna", sprite: "bossCondor", size: 230, hp: 205, facing: 0, homeY: 175,
+  aura: "white", eyeColor: "red", coreColor: "cyan", minor: true, shadowOffset: [46, 96],
   circles: [[0, 0, 30], [0, 62, 17], [0, -72, 18], [-55, -5, 24], [55, -5, 24], [-92, -8, 18], [92, -8, 18]],
   points: { eyes: [[-5, 76], [5, 76]], core: [0, -1], beak: [0, 94], wingL: [-78, -6], wingR: [78, -6] }
 };
@@ -696,18 +692,6 @@ BOSS_STATES.condor = (b, dt) => {
       addShake(0.4);
       shockwave(b.x, b.y, 30, 300, 0.7, "rgba(255, 255, 255, 0.8)", 5);
     }
-    return true;
-  }
-  if (b.state === "fight" && !b.attack && b.t > b.def.stay + 6) {
-    b.state = "leave";
-    b.st = 0;
-    b.hittable = false;
-    sfx("screech", 1);
-  }
-  if (b.state === "leave") {
-    b.y -= 280 * dt;
-    b.sx = 1 + Math.sin(b.t * 9) * 0.1;
-    if (b.y < -260) boss = null;
     return true;
   }
   return false;
@@ -1013,49 +997,3 @@ BOSS_ATTACKS.galan = {
     if (a.t > 2.0) endBossAttack(b, 1.0);
   }
 };
-
-// ---------- El episodio ----------
-STAGES.push({
-  id: "puna",
-  episode: "Episodio 3",
-  region: "Puna",
-  subtitle: "Salares, lagunas y volcanes",
-  background: "bgPuna",
-  bgFilter: "saturate(0.8) brightness(0.6) contrast(1.06)",
-  music: ["musica/cap 3-puna/puna.mp3", "musica/cap 2-valles y quebradas/Ascent_To_The_Sun_Temple.mp3"],
-  mist: { tint: "#d9d2c8", tintAmount: 0.5, alpha: 0.14, speed: 2.6, top: true },
-  ambient: "wind",
-  dust: [200, 190, 175],
-  accent: "#f4b8c8",
-  bossTime: 66,
-  boss: "galan",
-  restored: "Puna restaurada",
-  next: "",
-  // El planeta de sal y la caldera (js/mundos.js): la costra aparece después del Cóndor.
-  tube: { world: "puna", seals: [31, 41, 49], resume: 56 },
-  prewarm: ["vicuna", "suri", "suriEgg", "parina", "tuco", "tucoCueva", "llama", "bossCondor"],
-  filler: [["tropilla", { n: 4 }], ["tropilla", { n: 5 }], ["parinas", { n: 5, path: "down" }], ["parinas", { n: 5, path: "across" }]],
-  waves: [
-    [1.0, "tropilla", { n: 5, side: -1 }],
-    [5.0, "suris", { n: 1 }],
-    [8.0, "parinas", { n: 6, path: "down" }],
-    [11.5, "tucos", { n: 3, drop: "shot" }],
-    [15.0, "tropilla", { n: 6, side: 1 }],
-    [18.5, "caravana", { n: 4 }],
-    [22.0, "tolvaneras", { n: 1 }],
-    [23.0, "parinas", { n: 7, path: "across" }],
-    [28.0, "condor", {}],
-    [30.0, "suris", { n: 2 }],
-    [33.5, "tucos", { n: 4 }],
-    [36.0, "tolvaneras", { n: 2 }],
-    [37.0, "tropilla", { n: 6, side: -1 }],
-    [41.0, "caravana", { n: 5, drop: "life" }],
-    [45.0, "parinas", { n: 8, path: "down" }],
-    [48.5, "suris", { n: 2 }],
-    [51.0, "tucos", { n: 4 }],
-    [54.0, "tropilla", { n: 7, side: 1 }],
-    [57.0, "parinas", { n: 6, path: "across" }],
-    [60.0, "tolvaneras", { n: 2 }],
-    [61.0, "caravana", { n: 5 }]
-  ]
-});

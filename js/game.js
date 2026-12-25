@@ -127,13 +127,19 @@ function clearField() {
   game.bossWarning = 0;
 }
 
+// Elige una pantalla en el título y muestra su lugar atrás.
+function selectStage(index) {
+  game.selected = clamp(index, 0, STAGES.length - 1);
+  setupWorld(STAGES[game.selected]);
+  world.scroll = world.travel * 0.35;
+}
+
 function goTitle() {
   saveRecords();
   clearField();
   game.state = "title";
   game.paused = false;
-  setupWorld(STAGES[game.selected] || STAGES[0]);
-  world.scroll = world.travel * 0.35;
+  selectStage(game.selected);
   resetPlayer(true);
   player.x = W / 2;
   player.y = 480;
@@ -167,8 +173,10 @@ function startStage(index, fullHealth) {
   game.chain = 0;
   game.chainTimer = 0;
   game.stageStartScore = game.score;
-  // Las vidas pasan de un episodio al siguiente; al reintentar se recuperan todas.
+  // Las vidas pasan de una pantalla a la otra y en cada región nueva se recupera
+  // una; al reintentar se recuperan todas.
   if (fullHealth) game.lives = diff.lives;
+  else if (s.screen === 1) game.lives = Math.min(diff.lives, game.lives + 1);
   resetPlayer(fullHealth);
   if (!fullHealth) {
     player.health = Math.min(player.maxHealth, player.health + player.maxHealth * diff.stageHeal);
@@ -177,13 +185,14 @@ function startStage(index, fullHealth) {
   player.autopilot = { x: W / 2, y: H - 140, speed: 260 };
   setMusic(s.music, 0.26);
   prewarmSprites([...s.prewarm, "player"]);
+  if (STAGES[index + 1]) loadBackground(STAGES[index + 1].background);
   sfx("select");
 }
 
 function stageCleared() {
   game.state = "outro";
   game.outroT = 0;
-  // Si la nave cayó justo cuando murió el jefe, el episodio igual cuenta como superado.
+  // Si la nave cayó justo cuando murió el jefe, la pantalla igual cuenta como superada.
   game.deathTimer = 0;
   player.respawning = false;
   player.controllable = false;
@@ -298,6 +307,8 @@ function updatePlaying(dt) {
   }
   if (game.state === "intro") {
     game.introT += dt;
+    // Si el fondo todavía no llegó (internet lenta), la presentación lo espera.
+    if (!backgroundSettled(s.background)) game.introT = Math.min(game.introT, 1.5);
     if (player.autopilot && dist(player.x, player.y, player.autopilot.x, player.autopilot.y) < 3) {
       player.autopilot = null;
       player.controllable = true;
@@ -314,16 +325,15 @@ function updatePlaying(dt) {
     player.controllable = true;
   }
   if (game.state === "play") {
-    const midboss = boss && boss.def.midboss;
-    if (!midboss) game.stageTime += dt;
+    game.stageTime += dt;
     game.progress = clamp(game.stageTime / s.bossTime, 0, 1);
     while (game.waveIndex < s.waves.length && game.stageTime >= s.waves[game.waveIndex][0]) {
       const [, name, opts] = s.waves[game.waveIndex];
       startWave(name, opts);
       game.waveIndex++;
     }
-    // Relleno entre oleadas (no durante los jefes ni si ya hay muchos enemigos).
-    if (s.filler && !midboss && game.stageTime < s.bossTime - 2) {
+    // Relleno entre oleadas (no durante el jefe ni si ya hay muchos enemigos).
+    if (s.filler && game.stageTime < s.bossTime - 2) {
       game.fillerT -= dt;
       if (game.fillerT <= 0) {
         game.fillerT = diff.fillerEvery * rand(0.8, 1.2);
@@ -487,16 +497,10 @@ function handleGlobalKeys() {
         sfx("menu");
       }
     }
-    if (hit("up")) {
-      game.selected = (game.selected + STAGES.length - 1) % STAGES.length;
-      setupWorld(STAGES[game.selected]);
-      world.scroll = world.travel * 0.35;
-      sfx("menu");
-    }
-    if (hit("down")) {
-      game.selected = (game.selected + 1) % STAGES.length;
-      setupWorld(STAGES[game.selected]);
-      world.scroll = world.travel * 0.35;
+    // Arriba y abajo recorren las nueve pantallas.
+    const step = (hit("down") ? 1 : 0) - (hit("up") ? 1 : 0);
+    if (step) {
+      selectStage((game.selected + step + STAGES.length) % STAGES.length);
       sfx("menu");
     }
     if (hit("confirm")) startRun(game.selected);
@@ -693,37 +697,43 @@ function boot() {
     initPunaSprites();
     initTube();
     const params = new URLSearchParams(location.search);
+    // ?episodio=2&pantalla=3 empieza directo en esa pantalla (episodio = región).
+    const region = parseInt(params.get("episodio"), 10);
+    const screen = clamp(parseInt(params.get("pantalla"), 10) || 1, 1, SCREENS);
+    const chosen = region >= 1 && region <= REGIONS.length ? stageAt(region - 1, screen - 1) : -1;
     if (params.has("dios")) debugState.god = true;
     const d = (params.get("dificultad") || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
     if (DIFFICULTIES[d]) setDifficulty(d);
     loadRecords();
+    if (chosen >= 0) game.selected = chosen;
     goTitle();
-    // ?cilindro salta al momento en que se rompe el sello (con &episodio=2 o 3, el de ese
-    // episodio) y ?cilindro=tunel, crecida, planeta, caldera... va directo a ese tramo.
-    const tube = params.has("cilindro") && G3.ok; // sin WebGL2 el atajo empieza el episodio común
+    setTimeout(() => prefetchBackgrounds(STAGES.map((s) => s.background)), 1500);
+    // ?cilindro salta al momento en que se rompe el suelo (con &episodio y &pantalla, el de
+    // esa pantalla) y ?cilindro=tunel, crecida, planeta, caldera... va directo a ese tramo.
+    const tube = params.has("cilindro") && G3.ok; // sin WebGL2 el atajo empieza la pantalla común
     if (tube) {
       const wait = setInterval(() => {
-        if (!T3.ready) return;
-        clearInterval(wait);
         const name = params.get("cilindro");
-        const st = PHASES[name] ? PHASES[name].stage || 0 : clamp((parseInt(params.get("episodio"), 10) || 1) - 1, 0, STAGES.length - 1);
+        const st = chosen >= 0 && STAGES[chosen].tube ? chosen : tubeStageFor(name);
+        const s = STAGES[st];
+        loadBackground(s.background);
+        if (!T3.ready || !sprites[s.background] || !worldReady(worldOf(s), s)) return;
+        clearInterval(wait);
         startRun(st);
         game.state = "play";
-        game.stageTime = st === 2 ? 40 : 12;
+        game.stageTime = 12;
         player.x = W / 2;
         player.y = H - 140;
         jumpTube(name);
       }, 50);
     }
-    const ep = parseInt(params.get("episodio"), 10);
-    if (ep >= 1 && ep <= STAGES.length && !tube) {
-      game.selected = ep - 1;
-      startRun(ep - 1);
+    if (chosen >= 0 && !tube) {
+      startRun(chosen);
       if (params.has("jefe")) {
         game.state = "play";
         game.introT = 3;
-        game.stageTime = STAGES[ep - 1].bossTime;
-        game.waveIndex = STAGES[ep - 1].waves.length;
+        game.stageTime = STAGES[chosen].bossTime;
+        game.waveIndex = STAGES[chosen].waves.length;
         world.scroll = world.travel;
         player.autopilot = null;
         player.controllable = true;

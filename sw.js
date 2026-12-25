@@ -5,7 +5,7 @@
 // (y se actualiza la copia); la copia solo se usa sin conexión.
 // CACHE_NAME lo pone tools/sincronizar-movil.js con la huella de los archivos:
 // cuando algo cambia, se descarta la copia vieja.
-const CACHE_NAME = 'guardianes-movil-ee1657d8c5';
+const CACHE_NAME = 'guardianes-movil-c7ef995f8a';
 const ASSETS = [
   './',
   './index.html',
@@ -28,6 +28,10 @@ const ASSETS = [
   './js/bosses.js',
   './js/stages.js',
   './js/puna.js',
+  './js/peligros.js',
+  './js/variantes.js',
+  './js/jefes.js',
+  './js/niveles.js',
   './js/gl3d.js',
   './js/cilindro.js',
   './js/mundos.js',

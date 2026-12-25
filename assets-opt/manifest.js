@@ -902,19 +902,6 @@ window.SPRITE_META = {
    "w": 43,
    "h": 64
   },
-  "bgPuna": {
-   "file": "bgPuna.webp",
-   "ow": 941,
-   "oh": 6448,
-   "crop": [
-    0,
-    0,
-    941,
-    6448
-   ],
-   "w": 941,
-   "h": 6448
-  },
   "vicuna": {
    "file": "vicuna.webp",
    "ow": 1254,
@@ -1096,6 +1083,175 @@ window.SPRITE_META = {
    ],
    "w": 320,
    "h": 1792
+  },
+  "bgYungas1": {
+   "file": "bgYungas1.webp",
+   "ow": 941,
+   "oh": 4576,
+   "crop": [
+    0,
+    0,
+    941,
+    4576
+   ],
+   "w": 941,
+   "h": 4576
+  },
+  "bgYungas2": {
+   "file": "bgYungas2.webp",
+   "ow": 941,
+   "oh": 4496,
+   "crop": [
+    0,
+    0,
+    941,
+    4496
+   ],
+   "w": 941,
+   "h": 4496
+  },
+  "bgValles1": {
+   "file": "bgValles1.webp",
+   "ow": 887,
+   "oh": 3970,
+   "crop": [
+    0,
+    0,
+    887,
+    3970
+   ],
+   "w": 887,
+   "h": 3970
+  },
+  "bgValles2": {
+   "file": "bgValles2.webp",
+   "ow": 887,
+   "oh": 4492,
+   "crop": [
+    0,
+    0,
+    887,
+    4492
+   ],
+   "w": 887,
+   "h": 4492
+  },
+  "bgPuna1": {
+   "file": "bgPuna1.webp",
+   "ow": 941,
+   "oh": 4856,
+   "crop": [
+    0,
+    0,
+    941,
+    4856
+   ],
+   "w": 941,
+   "h": 4856
+  },
+  "bgPuna2": {
+   "file": "bgPuna2.webp",
+   "ow": 941,
+   "oh": 4194,
+   "crop": [
+    0,
+    0,
+    941,
+    4194
+   ],
+   "w": 941,
+   "h": 4194
+  },
+  "bgPuna3": {
+   "file": "bgPuna3.webp",
+   "ow": 941,
+   "oh": 4702,
+   "crop": [
+    0,
+    0,
+    941,
+    4702
+   ],
+   "w": 941,
+   "h": 4702
+  },
+  "jefeGuacamayo": {
+   "file": "jefeGuacamayo.webp",
+   "ow": 1254,
+   "oh": 1254,
+   "crop": [
+    6,
+    45,
+    1242,
+    1164
+   ],
+   "w": 624,
+   "h": 585
+  },
+  "jefeAguila": {
+   "file": "jefeAguila.webp",
+   "ow": 1254,
+   "oh": 1254,
+   "crop": [
+    29,
+    30,
+    1196,
+    1189
+   ],
+   "w": 644,
+   "h": 640
+  },
+  "jefeQuirquincho": {
+   "file": "jefeQuirquincho.webp",
+   "ow": 1254,
+   "oh": 1254,
+   "crop": [
+    166,
+    147,
+    921,
+    935
+   ],
+   "w": 474,
+   "h": 481
+  },
+  "jefeBolita": {
+   "file": "jefeBolita.webp",
+   "ow": 592,
+   "oh": 627,
+   "crop": [
+    96,
+    90,
+    396,
+    454
+   ],
+   "w": 360,
+   "h": 413
+  },
+  "jefeZorro": {
+   "file": "jefeZorro.webp",
+   "ow": 1254,
+   "oh": 1254,
+   "crop": [
+    344,
+    103,
+    567,
+    1024
+   ],
+   "w": 285,
+   "h": 514
+  },
+  "jefeSuri": {
+   "file": "jefeSuri.webp",
+   "ow": 1254,
+   "oh": 1254,
+   "crop": [
+    247,
+    17,
+    760,
+    1219
+   ],
+   "w": 400,
+   "h": 642
   }
  },
  "snake": {

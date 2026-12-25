@@ -54,12 +54,13 @@ function setState(e, state) {
 
 function spawnEnemy(type, opts = {}) {
   const def = ENEMY_DEFS[type];
-  const spr = sprites[def.sprite];
+  const trait = traitFor(type, opts); // variante de color (js/variantes.js)
+  const spr = traitSprite(sprites[def.sprite], trait);
   const e = {
-    type, def, spr, size: (opts.size || def.size) * ENEMY_SCALE,
+    type, def, spr, trait, size: (opts.size || def.size) * ENEMY_SCALE * ((trait && trait.grow) || 1),
     x: opts.x ?? W / 2, y: opts.y ?? -60, px: 0, py: 0,
     rot: opts.rot ?? 0, sx: 1, sy: 1, jx: 0, ky: 0, bobY: 0, height: 0, alpha: 1,
-    hp: Math.max(1, Math.round(def.hp * (opts.hpMul || 1) * diff.enemyHp)), t: 0, state: "enter", st: 0,
+    hp: Math.max(1, Math.round(def.hp * ((trait && trait.hp) || 1) * diff.enemyHp)), t: 0, state: "enter", st: 0,
     flash: 0, tele: 0, autoFace: true, dead: false, escaped: false, data: {}, opts,
     drop: opts.drop || null, onScreen: false
   };
@@ -100,7 +101,7 @@ function canAttack() {
 }
 
 function difficultyMul() {
-  return (1 + game.stageIndex * 0.1 + game.progress * 0.15) * diff.attackSpeed;
+  return (1 + stageHardness(STAGES[game.stageIndex]) + game.progress * 0.15) * diff.attackSpeed;
 }
 
 function fireEnemyShot(kind, x, y, angle, speed, extra) {
@@ -840,11 +841,14 @@ function updateEnemies(dt) {
   processSpawnQueue();
   for (const e of enemies) {
     if (e.dead) continue;
+    const real = dt;
+    if (e.trait && e.trait.tempo) dt *= e.trait.tempo; // para los azules el tiempo corre más rápido
     e.t += dt;
     e.st += dt;
     e.px = e.x;
     e.py = e.y;
     BEHAVIOR[e.type].update(e, dt);
+    if (e.trait) updateTrait(e, dt);
     e.ky = approach(e.ky, 0, 12, dt);
     e.flash = Math.max(0, e.flash - dt);
     if (e.autoFace && !e.snake) {
@@ -864,6 +868,7 @@ function updateEnemies(dt) {
       e.onScreen = e.y > -8 && e.y < H + 8 && e.x > -8 && e.x < W + 8;
       if (e.t > 1.5 && (e.y > H + 110 || e.y < -280 || e.x < -220 || e.x > W + 220)) e.escaped = true;
     }
+    dt = real;
   }
   for (let i = enemies.length - 1; i >= 0; i--) {
     if (enemies[i].dead || enemies[i].escaped) enemies.splice(i, 1);
@@ -940,7 +945,7 @@ function killEnemy(e) {
   if (e.onDeath) e.onDeath(e);
   game.stats.enemiesDestroyed++;
   registerKill();
-  addScore(def.points, e.x, e.y - 16, true);
+  addScore(Math.round((def.points * ((e.trait && e.trait.points) || 1)) / 5) * 5, e.x, e.y - 16, true);
   addCharge(def.charge);
   sfx(def.heavy ? "destroyHeavy" : "destroySmall", 0.035);
   sfx("purify", 0.045);
@@ -959,7 +964,8 @@ function killEnemy(e) {
   } else {
     addShake(0.08);
   }
-  revengeShot(e);
+  if (e.trait && e.trait.burst) traitBurst(e);
+  else revengeShot(e);
   maybeDrop(e);
 }
 
@@ -980,7 +986,7 @@ function snakeDeath(e) {
       const R = pl.angle - p.angOrig;
       const c = rotatePoint((p.spr.ow / 2 - p.m.front[0]) * S.scale, (p.spr.oh / 2 - p.m.front[1]) * S.scale, R);
       const size = S.scale * Math.max(p.spr.ow, p.spr.oh);
-      afterimage(p.spr, pl.fx + c.x, pl.fy + c.y, size, R, 1, 1, 0.95, 0.35, "white", 1.4);
+      afterimage(traitSprite(p.spr, e.trait), pl.fx + c.x, pl.fy + c.y, size, R, 1, 1, 0.95, 0.35, "white", 1.4);
       const mx = pl.fx + Math.cos(pl.angle) * p.len * 0.5;
       const my = pl.fy + Math.sin(pl.angle) * p.len * 0.5;
       flashAt(mx, my, 22, "cyan", 0.25, 0.8);
@@ -1000,8 +1006,9 @@ function maybeDrop(e) {
   }
   const def = e.def;
   const shotOnField = items.some((it) => it.kind === "shot");
-  let pShot = shotOnField || player.powerLevel >= 3 ? 0 : def.drop * (player.powerLevel > 1 ? 0.45 : 1);
-  const pLife = player.health < player.maxHealth ? (def.heavy ? 0.1 : 0.035) * diff.heal : 0;
+  const extra = (e.trait && e.trait.drop) || 0;
+  const pShot = shotOnField || player.powerLevel >= 3 ? 0 : (def.drop + extra) * (player.powerLevel > 1 ? 0.45 : 1);
+  const pLife = player.health < player.maxHealth ? ((def.heavy ? 0.1 : 0.035) + extra * 0.5) * diff.heal : 0;
   const pBomb = player.bombs < player.maxBombs ? (def.heavy ? 0.035 : 0.004) : 0;
   const r = Math.random();
   if (r < pShot) dropItem("shot", e.x, e.y);
@@ -1013,8 +1020,8 @@ function maybeDrop(e) {
 // El quirquincho hecho bolita: los cuadros de su disparo, teñidos del color de su coraza.
 const BALL_SIZE = 84 * ENEMY_SCALE;
 const BALL_R = 25 * ENEMY_SCALE; // radio de choque de la bolita
-function ballSprite() {
-  return tintedSpriteObj("quirquinchoShot1", "#b8702e", 0.4) || sprites.quirquinchoShot1;
+function ballSprite(e) {
+  return traitSprite(tintedSpriteObj("quirquinchoShot1", "#b8702e", 0.4) || sprites.quirquinchoShot1, e.trait);
 }
 
 function snakePieceTransform(p, pl, S) {
@@ -1116,7 +1123,7 @@ function drawSnake(e) {
   for (let i = S.pieces.length - 1; i >= 0; i--) {
     const p = S.pieces[i];
     const t = snakePieceTransform(p, e.snake.place[i], S);
-    drawSpr(p.spr, t.x, t.y, t.size, t.rot);
+    drawSpr(traitSprite(p.spr, e.trait), t.x, t.y, t.size, t.rot);
     if (e.flash > 0) drawSpr(p.spr, t.x, t.y, t.size, t.rot, 1, 1, Math.min(1, e.flash / 0.09) * 0.85, "white");
   }
   if (e.tele > 0) {

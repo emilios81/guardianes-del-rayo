@@ -1,6 +1,6 @@
 # Guardianes del Rayo — para celular y tablet
 
-Juego de naves vertical con arte de inspiración andina por tres ambientes de Catamarca: las **Yungas**, los **Valles y Quebradas** y la **Puna**, cada uno con su jefe guardián.
+Juego de naves vertical con arte de inspiración andina por tres ambientes de Catamarca: las **Yungas**, los **Valles y Quebradas** y la **Puna**. Tres pantallas por ambiente, nueve en total, cada una con su jefe.
 
 **Jugar:** https://emilios81.github.io/guardianes-del-rayo/
 
@@ -12,13 +12,13 @@ Se instala como app desde el navegador (Chrome: ⋮ → *Agregar a la pantalla p
 
 ## Los mundos 2.5D
 
-En cada episodio aparece en el suelo algo que se puede romper. Si lo rompés, el mapa cambia de forma y se vuela en 3D antes del jefe:
+En seis de las nueve pantallas aparece en el suelo algo que se puede romper. Si lo rompés, el mapa cambia de forma y se vuela en 3D antes del jefe:
 
 - **Yungas:** un sello. El mapa se enrolla en un cilindro, con una serpiente enroscada y un túnel.
 - **Valles:** un tapón de rocas. El valle se pliega en una quebrada y baja una crecida de barro.
-- **Puna:** una costra de sal, después del Cóndor. El salar se cierra en un planeta y después se cae adentro de la caldera del Galán.
+- **Puna:** una costra de sal, y el salar se cierra en un planeta; o un domo de lava, y se cae adentro de la caldera del Galán.
 
-Si no lo rompés, el episodio se juega plano. También si el teléfono no tiene WebGL2 (el dibujo 3D del navegador). Si el teléfono no llega a dibujar fluido, el 3D baja solo de resolución.
+Si no lo rompés, la pantalla se juega plana. También si el teléfono no tiene WebGL2 (el dibujo 3D del navegador). Si el teléfono no llega a dibujar fluido, el 3D baja solo de resolución.
 
 ## Con el dedo
 
@@ -26,7 +26,7 @@ Si no lo rompés, el episodio se juega plano. También si el teléfono no tiene 
 - **Disparar:** mientras el dedo está apoyado.
 - **⚡ Súper rayo**, **🌀 Tormenta** y **◎ Precisión** (más lento, muestra el núcleo): botones a la derecha. El súper se llena desde abajo y late cuando está listo.
 - **II Pausa** y **🔊 Sonido**: a la izquierda.
-- En el título se toca el episodio y la dificultad; tocar de nuevo el episodio elegido (o el botón de abajo) despega.
+- En el título se toca la pantalla (1, 2 o 3 de cada región) y la dificultad; tocar de nuevo la pantalla elegida (o el botón de abajo) despega.
 
 La nave solo recibe daño en su **núcleo**. Tenés 3 vidas por partida y cada dificultad guarda su récord.
 

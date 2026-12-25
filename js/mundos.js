@@ -1,5 +1,5 @@
 "use strict";
-// Los mundos 2.5D de los episodios 2 y 3. Usan todo lo común de cilindro.js
+// Los mundos 2.5D de los Valles y la Puna. Usan todo lo común de cilindro.js
 // (nave, disparos, choques, cámara, ayudas) y agregan formas, animales y tramos.
 //
 // VALLES. Se rompe un tapón de rocas y el valle se pliega para arriba:
@@ -8,16 +8,19 @@
 //   giroAgua     la cámara pasa por encima de la nave y mira para atrás
 //   crecida      viene el barro: hay que esquivar piedras y lenguas de agua
 //   salida       la cámara vuelve y la quebrada se abre frente al templo
+// La segunda pantalla recorre la quebrada; la tercera, la crecida.
 //
-// PUNA. Después del Cóndor se rompe la costra de sal y el salar se cierra:
+// SALAR (Puna 1). Se rompe la costra de sal y el salar se cierra:
 //   costra       la sal se extiende por todo el suelo y se hace una bola
 //   planeta      se vuela dándole la vuelta: lo que se va, vuelve
-//   hundimiento  la bola se abre, el suelo se hunde y se cae al volcán
+//
+// CALDERA (Puna 3). Se rompe un domo de lava y el suelo se hunde:
+//   hundimiento  se abre un pozo y se cae al volcán
 //   caldera      bajada entre capas de roca, con la lava cada vez más cerca
 //   estallido    la lava sube y la cámara se da vuelta
 //   erupcion     salida a toda velocidad por el cráter
 //
-// Los dos terminan con "luz" y "despliegue", que están en cilindro.js.
+// Todos terminan con "luz" y "despliegue", que están en cilindro.js.
 // Lo que se rompe es siempre natural (rocas, sal), nunca un sitio arqueológico.
 
 // ---------- Medidas ----------
@@ -25,8 +28,12 @@ const QUEB = { L: 640, floor: 92, curve: 85, tilt: 1.3, amp: 210, lim: 1.2 };
 const PLANET_R = 240;
 const PLANET_L = (PLANET_R * Math.PI) / 2;
 const CALD = { L: 640, open: 0.00034 };
-const SALAR = [2260, 1000];  // franja del dibujo de la Puna con el salar
-const ROCA = [440, 900];     // y la de piedra pómez (deja afuera la apacheta y el círculo)
+const SALAR = [1448, 1000];  // franja del dibujo con salar y nada más
+// La de piedra pómez: deja afuera la apacheta y el círculo, que están más arriba.
+const pumiceBand = () => {
+  const lo = clamp(T3.V0 - 700, 430, 1000);
+  return [lo, world.drawnH - lo];
+};
 
 const shapeQ = (tilt, w = 0, amp = QUEB.amp) => ({ mode: 1, M: [QUEB.floor, QUEB.curve, tilt, 0], P: [w, 1, amp, SHIP_Z] });
 
@@ -48,7 +55,7 @@ Object.assign(LOOK, {
 
 Object.assign(WORLDS, {
   quebrada: {
-    first: "pliegue", look: "quebrada", seal: "tapon", color: "orange", wave: "rgba(255, 205, 140, 0.95)", g0: [0.72, 0.68, 1.06], g1: [0.92, 0.92, 1.2],
+    first: "pliegue", look: "quebrada", seal: "tapon", color: "orange", wave: "rgba(255, 205, 140, 0.95)", g1: [0.92, 0.92, 1.2],
     rock: { top: [0.62, 0.4, 0.26], side: [0.38, 0.19, 0.12] },
     exit: {
       cam: "quebrada", look: "quebrada", white: [1, 0.87, 0.62],
@@ -60,11 +67,25 @@ Object.assign(WORLDS, {
     },
     tex: ["zorro", "lagarto", "vizcacha", "quirquincho", "vizcachaShot1", "vizcachaShot2", "vizcachaShot3", "vizcachaShot4", "quirquinchoShot1", "quirquinchoShot2", "quirquinchoShot3", "quirquinchoShot4"]
   },
-  puna: {
-    first: "costra", look: "planeta", seal: "costra", color: "cyan", wave: "rgba(225, 245, 255, 0.95)", g0: [0.8, 0.6, 1.06], g1: [0.92, 0.92, 1.2],
+  salar: {
+    first: "costra", look: "planeta", seal: "costra", color: "cyan", wave: "rgba(225, 245, 255, 0.95)", g1: [0.92, 0.92, 1.2],
     rock: { top: [0.86, 0.84, 0.86], side: [0.52, 0.48, 0.52] },
+    exit: {
+      cam: "planeta", look: "planeta", white: [0.94, 0.97, 1],
+      // La bola se abre hasta quedar otra vez como una hoja.
+      shape(u) {
+        T3.L = lerp(PLANET_L, L_OUT, u);
+        T3.k = T3.L / L_OUT;
+        T3.shape = { mode: 3, M: [lerp(1 / PLANET_R, 1e-6, u), 0, 0, 0], P: [0, 1, 0, 0] };
+      }
+    },
+    tex: ["vicuna", "suri", "suriEgg", "parina", "llama", "saltShot", "spitShot"]
+  },
+  caldera: {
+    first: "hundimiento", look: "caldera", seal: "domo", color: "orange", wave: "rgba(255, 170, 90, 0.95)", g1: [0.92, 0.92, 1.2],
+    rock: { top: [0.62, 0.58, 0.62], side: [0.34, 0.3, 0.34] },
     exit: { cam: "caldera", look: "crater", white: [0.92, 0.96, 1] },
-    tex: ["vicuna", "suri", "suriEgg", "parina", "llama", "tuco", "tucoCueva", "saltShot", "spitShot", "lavaBomb"]
+    tex: ["tuco", "tucoCueva", "lavaBomb"]
   }
 });
 
@@ -94,10 +115,12 @@ Object.assign(SFX, {
 const sealBase = { size: 128, hp: 14, points: 500, contact: 0, facing: 0, turn: 0, charge: 8, drop: 0, hit: [0.46, 0.46], eyes: [[0, 0]], ground: true, heavy: true, noContact: true, noSpirit: true, noRevenge: true };
 ENEMY_DEFS.tapon = { ...sealBase, sprite: "tapon", teleColor: "orange", seal3: { crack: "255, 176, 92", glow: "orange", glow2: "gold", power: 0.55, text: "¡ROMPÉ EL TAPÓN!", ink: "#ffe6c4", halo: "#ff9a4a" } };
 ENEMY_DEFS.costra = { ...sealBase, sprite: "costra", teleColor: "cyan", seal3: { crack: "190, 240, 255", glow: "cyan", glow2: "white", power: 0.5, text: "¡ROMPÉ LA COSTRA!", ink: "#ecfbff", halo: "#7fdcff" } };
+ENEMY_DEFS.domo = { ...sealBase, sprite: "domo", teleColor: "orange", seal3: { crack: "255, 96, 40", glow: "red", glow2: "orange", power: 0.75, text: "¡ROMPÉ EL DOMO!", ink: "#ffe0cc", halo: "#ff5a2a" } };
+BEHAVIOR.domo = BEHAVIOR.sello;
 BEHAVIOR.tapon = BEHAVIOR.sello;
 BEHAVIOR.costra = BEHAVIOR.sello;
 
-// Los dos dibujos se hacen por código: se calcula la altura de cada punto y
+// Los dibujos se hacen por código: se calcula la altura de cada punto y
 // después se lo ilumina desde arriba a la izquierda, como al resto del arte.
 function noise2(x, y) {
   const i = Math.floor(x);
@@ -193,6 +216,8 @@ function initWorldSprites() {
     const band = noise2(along * 0.24 + best.seed, 3 + n * 0.8);
     return { h: top + n * 6 + noise2(x * 0.5, y * 0.5) * 1.6, c: vmul(mix3(best.c, [0.86, 0.72, 0.53], ss((band - 0.62) * 6) * 0.45), 0.72 + 0.62 * n) };
   });
+  // Domo de lava: las mismas rocas, pero grises y apagadas.
+  sprites.domo = colorSprite(sprites.tapon, "#8d8894", 0.85);
   // Costra: polígonos de sal con el borde levantado, como los del salar.
   const cells = [];
   for (let r = -4; r <= 4; r++) for (let q = -4; q <= 4; q++) cells.push([(q + (r & 1) * 0.5) * 40 + (hash1(q * 7 + r * 31) - 0.5) * 22, r * 35 + (hash1(q * 17 + r * 11) - 0.5) * 20, q * 5 + r * 13]);
@@ -396,11 +421,11 @@ function tossWave(n) {
 }
 
 // Por dónde pasa el camino en la franja del salar (0 a 1 del ancho del dibujo).
-const ROAD = [0.492, 0.498, 0.492, 0.488, 0.519, 0.542, 0.56, 0.565, 0.562, 0.569, 0.535, 0.525, 0.525, 0.531, 0.558, 0.542, 0.565, 0.556, 0.535, 0.504, 0.477, 0.469, 0.448, 0.45, 0.452, 0.483, 0.515, 0.542, 0.56, 0.558, 0.554, 0.531, 0.512, 0.49, 0.467, 0.462, 0.483, 0.508, 0.525, 0.515, 0.508, 0.529, 0.506];
+const ROAD = [0.522, 0.527, 0.528, 0.51, 0.49, 0.476, 0.48, 0.473, 0.489, 0.498, 0.499, 0.51, 0.528, 0.545, 0.559, 0.565, 0.567, 0.555, 0.543, 0.507, 0.489, 0.467, 0.46, 0.459, 0.476, 0.503, 0.529, 0.555, 0.559, 0.556, 0.549, 0.526, 0.502, 0.476, 0.472, 0.481, 0.501, 0.515, 0.52, 0.528, 0.521, 0.512, 0.504];
 function roadA(z, tile) {
   const [lo, len] = SALAR;
   const t = (((T3.V0 + (T3.vS / T3.k) * z - lo) % (2 * len)) + 2 * len) % (2 * len);
-  const i = clamp((lo + (t < len ? t : 2 * len - t) - 2225) / 25, 0, ROAD.length - 1.001);
+  const i = clamp((lo + (t < len ? t : 2 * len - t) - 1413) / 25, 0, ROAD.length - 1.001);
   const u = lerp(ROAD[Math.floor(i)], ROAD[Math.floor(i) + 1], i % 1);
   const x = tile % 2 ? tile + 1 - u : tile + u; // el dibujo se repite en espejo
   return T3.aC + ((x - T3.U0) / T3.uS) * Math.PI;
@@ -956,7 +981,7 @@ function drawHazards3() {
     // El cráter que se ve al darse vuelta: todavía no se invirtió el mundo, está para atrás.
     g3Glow(g3Warp(0, T3.L / Math.PI, -2200), 430, [0.8, 0.92, 1], 0.95 * ss((T3.pt - 1.2) / 0.5), "$glow", true, 0);
   }
-  if (T3.phase === "erupcion" || (T3.phase === "luz" && T3.world === WORLDS.puna)) {
+  if (T3.phase === "erupcion" || (T3.phase === "luz" && T3.world.first === "hundimiento")) {
     // Arriba, la boca del cráter; abajo, el resplandor de la lava que viene atrás.
     const u = T3.phase === "luz" ? 1 : clamp(T3.pt / PHASES.erupcion.end, 0, 1);
     g3Glow(g3Warp(0, T3.L / Math.PI, 2200), lerp(300, 760, u), [0.8, 0.92, 1], lerp(0.6, 0.95, u), "$glow", true, 0);
@@ -1029,12 +1054,13 @@ function setQuebrada() {
   Object.assign(T3.look, LOOK_EXTRA, LOOK.quebrada);
 }
 function setPlaneta() {
-  Object.assign(T3, { L: PLANET_L, k: PLANET_L / L_OUT, roll: 0, shape: { mode: 3, M: [1 / PLANET_R, 0, 0, 0], P: [0, 1, 0, 0] }, flow: 250, loop: TAU * PLANET_R, reach: 560, vanDir: PLANET_SUN, fold: [...SALAR, 0, 0], V0: 2760 });
+  Object.assign(T3, { L: PLANET_L, k: PLANET_L / L_OUT, roll: 0, shape: { mode: 3, M: [1 / PLANET_R, 0, 0, 0], P: [0, 1, 0, 0] }, flow: 250, loop: TAU * PLANET_R, reach: 560, vanDir: PLANET_SUN, fold: [...SALAR, 0, 0], V0: 1948 });
   Object.assign(T3.cam, CAMS.planeta);
   Object.assign(T3.look, LOOK_EXTRA, LOOK.planeta);
 }
 function setCaldera() {
-  Object.assign(T3, { L: CALD.L, k: CALD.L / L_OUT, roll: -1, shape: { mode: 4, M: [CALD.open, 0, 0, 0], P: [0, 1, 0, 0] }, flow: 640, loop: 0, reach: 1700, vanDir: null, fold: [...ROCA, 0, 0], V0: 900 });
+  Object.assign(T3, { L: CALD.L, k: CALD.L / L_OUT, roll: -1, shape: { mode: 4, M: [CALD.open, 0, 0, 0], P: [0, 1, 0, 0] }, flow: 640, loop: 0, reach: 1700, vanDir: null });
+  T3.fold = [...pumiceBand(), 0, 0];
   T3.lava = { z: 2300, to: 2300, t: 0 };
   Object.assign(T3.cam, CAMS.caldera);
   Object.assign(T3.look, LOOK_EXTRA, LOOK.caldera);
@@ -1044,7 +1070,7 @@ const PLANET_SUN = vnorm([0.25, -0.12, 1]);
 // ---------- Tramos ----------
 Object.assign(PHASES, {
   pliegue: {
-    stage: 1,
+    at: [1, 1],
     start() {
       const lo = clamp(T3.V0 - 700, 480, 1080);
       Object.assign(T3, { fixed: true, follow: 0, lean: 0, shape: shapeQ(0, 0, 0), fold: [lo, world.drawnH - lo, 0, 0] });
@@ -1105,7 +1131,7 @@ Object.assign(PHASES, {
   },
 
   quebrada: {
-    stage: 1,
+    at: [1, 1],
     play: true,
     preset: setQuebrada,
     script: [
@@ -1130,15 +1156,15 @@ Object.assign(PHASES, {
       T3.flow = approach(T3.flow, 420 + t * 1.6, 1, dt);
       T3.radial = approach(T3.radial, 0.012, 2, dt);
       bankCamera(dt);
-      game.progress = lerp(0.3, 0.5, t / this.end);
+      game.progress = lerp(0.3, 0.5, t / T3.end);
       // Cada tanto se desprende algo de arriba.
       if (chance(dt * 1.5)) addRock({ a: pick([-1, 1]) * rand(1.7, 2.6), z: rand(500, 1300), h: 14, size: rand(6, 17), vh: rand(30, 90), va: 0, grav: 60, life: 2.2, top: STONE_TOP, side: STONE_SIDE });
-      if (t > this.end || (t > 44.5 && !T3.foes.length)) setPhase("giroAgua");
+      if (t > T3.end || (t > T3.end - 3 && !T3.foes.length)) setPhase("giroAgua");
     }
   },
 
   giroAgua: {
-    stage: 1,
+    at: [1, 2],
     locked: true,
     preset: setQuebrada,
     start() {
@@ -1165,7 +1191,7 @@ Object.assign(PHASES, {
   },
 
   crecida: {
-    stage: 1,
+    at: [1, 2],
     play: true,
     preset() {
       setQuebrada();
@@ -1196,12 +1222,12 @@ Object.assign(PHASES, {
       T3.flood.to = lerp(600, 310, clamp((t - 4) / 13, 0, 1));
       T3.flood.high = lerp(150, 235, clamp((t - 4) / 14, 0, 1));
       T3.shape.P[2] = approach(T3.shape.P[2], -105, 1, dt); // el camino se endereza para que la ola se vea
-      if (t > this.end) setPhase("salida");
+      if (t > T3.end) setPhase("salida");
     }
   },
 
   salida: {
-    stage: 1,
+    at: [1, 2],
     locked: true,
     preset() { PHASES.crecida.preset(); },
     start() {
@@ -1233,7 +1259,7 @@ Object.assign(PHASES, {
 
   // ---------- Puna ----------
   costra: {
-    stage: 2,
+    at: [2, 0],
     raw: true,
     center: true,
     start() {
@@ -1289,7 +1315,7 @@ Object.assign(PHASES, {
   },
 
   planeta: {
-    stage: 2,
+    at: [2, 0],
     play: true,
     preset: setPlaneta,
     script: [
@@ -1314,76 +1340,79 @@ Object.assign(PHASES, {
       T3.flow = approach(T3.flow, 250 + t * 0.8, 1, dt);
       T3.radial = 0;
       T3.cam.roll = Math.sin(t * 0.33) * 0.16;
-      game.progress = lerp(0.3, 0.5, t / this.end);
+      game.progress = lerp(0.3, 0.5, t / T3.end);
       if (T3.rocks.length < 14) addRock({ float: true, a: rand(-Math.PI, Math.PI), h: rand(160, 420), z: rand(-600, 600), size: rand(4, 15), wx: rand(-0.5, 0.5), wy: rand(-0.5, 0.5), life: rand(8, 14), top: [0.8, 0.8, 0.86], side: [0.45, 0.45, 0.55] });
-      if (t > this.end || (t > 48.5 && !T3.foes.length)) setPhase("hundimiento");
+      if (t > T3.end || (t > T3.end - 3 && !T3.foes.length)) setPhase("luz");
     }
   },
 
-  // La bola se abre, queda plana un instante y se enrolla para adentro: es el volcán.
+  // El suelo se hunde alrededor del domo y se enrolla para adentro: es el volcán.
   hundimiento: {
-    stage: 2,
-    locked: true,
-    preset: setPlaneta,
+    at: [2, 2],
+    raw: true,
+    center: true,
     start() {
-      dismissFoes();
-      for (const r of T3.rocks) Object.assign(r, { life: Math.min(r.life, rand(0.3, 0.8)), float: false });
-      T3.ship.auto = { z: SHIP_Z, rate: 3 };
-      T3.from = { cam: { ...T3.cam } };
-      T3.loop = 0;
-      T3.reach = 1700;
-      newSkin(ROCA, T3.ship.a, T3.ship.z + 120);
-      T3.crack = { a: T3.ship.a, z: T3.ship.z + 120, r: 0, w: 0 };
+      T3.shape = { mode: 4, M: [0, 0, 0, 0], P: [0, 1, 0, 0] };
+      T3.fold = [...pumiceBand(), 0, 0];
       T3.lava = { z: 3400, to: 2300, t: 0, al: 0, rate: 0.9 };
       player.invulnerable = Math.max(player.invulnerable, 6);
-      sfx("earthTear", 1);
       sfx("eruption", 0.5);
-      setPulse(T3.ship.a, T3.ship.z + 120, 700, 2, C3.orange);
-      showBanner("SE HUNDE EL SALAR", "", "#ffb27a", 2.4);
+      setPulse(T3.crack.a, T3.crack.z, 700, 2, C3.orange);
     },
     update(dt, t) {
-      const A = T3.from.cam;
+      const P = CAMS.plano;
       const C = CAMS.caldera;
-      const u = ss((t - 0.5) / 3.9);
-      const m = Math.sin(clamp((t - 0.3) / 4.2, 0, 1) * Math.PI);
-      T3.crack.r = 1400 * ss(t / 1.8);
-      T3.crack.w = Math.min(1, t * 3) * lerp(1.3, 0, ss((t - 2.4) / 1.8));
-      T3.alt[1] = 20 + 260 * t + 330 * t * t;
-      T3.look.hot = Math.max(T3.look.hot, ss(t / 0.5));
-      if (t < 1.9) T3.shape.M[0] = lerp(1 / PLANET_R, 1e-6, ss(t / 1.9));
-      else {
-        T3.shape = { mode: 4, M: [CALD.open * ss((t - 1.9) / 2.4), 0, 0, 0], P: [0, 1, 0, 0] };
-        T3.roll = -ss((t - 1.9) / 2.5);
-      }
-      T3.L = lerp(PLANET_L, CALD.L, ss((t - 0.4) / 3.4));
+      const c = T3.cam;
+      const s = T3.ship;
+      const u = ss((t - 0.8) / 3.7);
+      const m = Math.sin(clamp((t - 0.6) / 4.2, 0, 1) * Math.PI);
+      const L = LOOK.caldera;
+      T3.crack.r = 1500 * ss(t / 1.9);
+      T3.crack.w = Math.min(1, t * 5) * lerp(1.35, 0, ss((t - 2.6) / 2));
+      T3.shape.M[0] = CALD.open * ss((t - 2.1) / 2.5);
+      T3.roll = -ss((t - 1.4) / 3);
+      T3.L = lerp(L_OUT, CALD.L, ss((t - 0.8) / 3.4));
       T3.k = T3.L / L_OUT;
-      if (t > 1.4) T3.vanDir = null;
-      for (const k of ["pitch", "dist", "fov", "fz", "fh"]) T3.cam[k] = lerp(A[k], C[k], u);
-      T3.cam.pitch += m * 0.42;
-      T3.cam.dist += m * 140;
-      T3.cam.roll = lerp(A.roll, 0, u) + Math.sin(u * TAU) * 0.4;
-      if (t > 1.2) lookTo("caldera", ss((t - 1.2) / 2) * 3, dt);
-      T3.flow = lerp(260, 640, ss((t - 0.8) / 3.4));
-      T3.lava.al = ss((t - 2.6) / 1.4);
+      for (const k of ["pitch", "dist", "fov", "fz", "fh"]) c[k] = lerp(P[k], C[k], u);
+      c.dist += m * 420;
+      c.yaw = 0.6 * Math.sin(ss((t - 0.8) / 3.2) * Math.PI);
+      c.roll = Math.sin(u * TAU) * 0.35;
+      T3.grade = ss((t - 0.6) / 2);
+      T3.shade = ss((t - 0.8) / 2);
+      T3.look.hot = ss(t / 0.5);
+      T3.look.relief = L.relief * T3.shade;
+      T3.look.bloom = L.bloom * ss(t / 1.2);
+      T3.look.fogD = lerp(9000, L.fogD, ss((t - 1) / 3));
+      T3.look.dim = lerp(1, L.dim, T3.grade);
+      T3.look.strata = ss((t - 1.4) / 1.8);
+      T3.look.inside = ss((t - 2.6) / 1.6);
+      T3.look.veins = L.veins * ss((t - 2.6) / 1.8);
+      T3.mist = 1 - ss(t / 1);
+      T3.flow = lerp(world.speed, 640, ss((t - 1.2) / 3.2));
+      T3.lava.al = ss((t - 2.9) / 1.4);
       T3.radial = 0.13 * m;
       T3.aberration = 0.018 * m;
-      if (chance(dt * 24)) addShake(0.13);
-      if (t < 2.6 && chance(dt * 40)) addRock({ a: T3.ship.a + rand(-1.6, 1.6), z: rand(-150, 500), h: 6, size: rand(5, 17), vh: rand(60, 260), va: rand(-0.3, 0.3), grav: 300, life: 1.8, ...T3.world.rock });
-      if (t >= 4.5) {
-        settleSkin();
-        T3.roll = -1;
+      s.h = FLY_H * u;
+      s.auto = { z: lerp(s.z, SHIP_Z, u), rate: 2.5 };
+      if (t > 0.8) T3.aC = approachAngle(T3.aC, s.a, 2.6, dt);
+      if (t < 3.6 && chance(dt * 24)) addShake(0.13);
+      if (t < 2.6 && chance(dt * 40)) addRock({ a: s.a + rand(-1.6, 1.6), z: rand(-150, 500), h: 6, size: rand(5, 17), vh: rand(60, 260), va: rand(-0.3, 0.3), grav: 300, life: 1.8, ...T3.world.rock });
+      if (t > 3.8 && !T3.banner) showBanner("LA CALDERA", "Bajando al volcán Galán", "#ffb27a");
+      if (t >= 4.7) {
         T3.crack.w = 0;
-        T3.ship.auto = null;
+        s.auto = null;
         T3.radial = 0;
+        Object.assign(T3, { roll: -1, L: CALD.L, k: CALD.L / L_OUT });
+        T3.cam.yaw = 0;
+        player.controllable = player.alive && game.deathTimer <= 0;
         addShake(0.5);
         setPhase("caldera");
-        showBanner("LA CALDERA", "Bajando al volcán Galán", "#ffb27a");
       }
     }
   },
 
   caldera: {
-    stage: 2,
+    at: [2, 2],
     play: true,
     preset: setCaldera,
     script: [
@@ -1408,18 +1437,18 @@ Object.assign(PHASES, {
       T3.flow = approach(T3.flow, 640 + t * 6, 1, dt);
       T3.cam.roll = Math.sin(t * 0.4) * 0.28;
       T3.radial = approach(T3.radial, 0.02, 2, dt);
-      T3.lava.to = lerp(2300, 1250, clamp(t / this.end, 0, 1));
+      T3.lava.to = lerp(2300, 1250, clamp(t / T3.end, 0, 1));
       T3.look.hot = 1;
-      game.progress = lerp(0.6, 0.75, t / this.end);
+      game.progress = lerp(0.5, 0.7, t / T3.end);
       // Cascotes que caen junto con la nave.
       if (chance(dt * 4)) addRock({ a: rand(-Math.PI, Math.PI), h: rand(20, 150), z: -620, size: rand(4, 13), vz: 330 - groundVz(), life: 5, top: GATE.basalto.top, side: GATE.basalto.side });
       if (chance(dt * 9)) addPart({ k: "g", a: rand(-Math.PI, Math.PI), h: rand(20, 180), z: rand(200, 1200), vz: -rand(160, 420), life: rand(0.7, 1.4), size: rand(2, 5), col: C3.orange, al: 0.9 });
-      if (t > this.end || (t > 33 && !T3.foes.length)) setPhase("estallido");
+      if (t > T3.end || (t > T3.end - 2 && !T3.foes.length)) setPhase("estallido");
     }
   },
 
   estallido: {
-    stage: 2,
+    at: [2, 2],
     locked: true,
     preset: setCaldera,
     start() {
@@ -1457,7 +1486,7 @@ Object.assign(PHASES, {
   },
 
   erupcion: {
-    stage: 2,
+    at: [2, 2],
     play: true,
     preset() {
       setCaldera();
@@ -1489,7 +1518,7 @@ Object.assign(PHASES, {
       game.progress = 0.8;
       if (chance(dt * 6)) addShake(0.08);
       if (chance(dt * 34)) addPart({ k: "g", a: rand(-Math.PI, Math.PI), h: rand(14, 190), z: -520, vz: rand(700, 1300), life: rand(0.8, 1.5), size: rand(3, 9), col: pick([C3.orange, C3.gold, C3.red]), al: 0.95 });
-      if (t > this.end) setPhase("luz");
+      if (t > T3.end) setPhase("luz");
     }
   }
 });

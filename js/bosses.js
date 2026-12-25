@@ -28,15 +28,16 @@ const BOSS_DEFS = {
 
 function startBoss(kind) {
   const def = BOSS_DEFS[kind];
+  const spr = def.color ? colorSprite(sprites[def.sprite], ...def.color) : sprites[def.sprite];
   boss = {
-    kind, def, spr: sprites[def.sprite], name: def.name,
+    kind, def, spr, name: def.name,
     x: W / 2, y: -250, homeY: def.homeY, hp: Math.round(def.hp * diff.bossHp), maxHp: Math.round(def.hp * diff.bossHp),
     stage: 1, t: 0, state: "intro", st: 0, flash: 0, hittable: false, visible: true,
     attack: null, lastAttack: null, nextAttack: 1.4, supportT: 6, supportDrops: 0,
     sx: 1, sy: 1, rot: 0, jx: 0, eyes: 0, core: 0, clawL: 0, clawR: 0, torch: 0, wings: 0,
     emitT: 0, smokeT: 0, explodeT: 0, spawnT: 0, lungeHit: false
   };
-  prewarmSprites([def.sprite]);
+  for (const v of ["white", "shadow"]) if (spr) spriteVariant(spr, v);
   sfx("bossIntro", 1);
   addShake(0.3);
 }
@@ -49,7 +50,7 @@ function bossPoint(lx, ly) {
 
 function bossCircles() {
   const b = boss;
-  return b.def.circles.map(([lx, ly, r]) => {
+  return (b.circles || b.def.circles).map(([lx, ly, r]) => {
     const p = bossPoint(lx, ly);
     return { x: p.x, y: p.y, r };
   });
@@ -167,7 +168,7 @@ function updateBoss(dt) {
     }
     // Ayuda: el jefe suelta poderes y energía de vez en cuando.
     b.supportT -= dt;
-    if (!b.def.midboss && b.supportT <= 0 && b.supportDrops < diff.supportDrops) {
+    if (b.supportT <= 0 && b.supportDrops < (b.def.minor ? Math.ceil(diff.supportDrops / 2) : diff.supportDrops)) {
       b.supportT = b.supportDrops < 2 ? 8 : 11;
       const kind = (b.supportDrops % 2 === 1 || player.powerLevel >= 3) && player.health < player.maxHealth ? "life" : "shot";
       dropItem(kind, rand(90, W - 90), b.y + 60);
@@ -192,7 +193,7 @@ function updateBoss(dt) {
 }
 
 // Estados especiales, ambientación, dibujo extra y movimiento de base de cada
-// jefe (los jefes de la Puna se agregan desde puna.js).
+// jefe (los de la Puna se agregan desde puna.js y los de pantalla, desde jefes.js).
 const BOSS_STATES = {};
 const BOSS_AMBIENT = { puma: pumaAmbient, yungas: yungasAmbient };
 const BOSS_DRAW_UNDER = {};
@@ -603,7 +604,16 @@ function yungasAmbient(b, dt) {
   }
 }
 
-// ---------- Rayos de corrupción ----------
+// ---------- Rayos ----------
+// Tres clases: los del Ave Guardiana (magenta), los de la tormenta ("storm") y las
+// coladas de lava ("lava").
+const LIGHTNING_LOOK = {
+  boss: { glow: "magenta", spark: "#ffd0f4", band: "#ff4fc8", line: "#ff8fe0" },
+  storm: { glow: "cyan", spark: "#d8f6ff", band: "#5fc8ff", line: "#b8ecff" },
+  lava: { glow: "orange", spark: "#ffd08a", band: "#ff8a3a", line: "#ffc27a" }
+};
+const lightningLook = (l) => LIGHTNING_LOOK[l.kind || "boss"];
+
 function updateLightnings(dt) {
   for (const l of lightnings) {
     l.t += dt;
@@ -612,14 +622,15 @@ function updateLightnings(dt) {
       l.struck = true;
       sfx(lava ? "eruption" : "thunder", 0.15);
       addShake(0.4);
-      flashAt(l.x, H - 60, 70, lava ? "orange" : "magenta", 0.3);
-      sparkBurst(l.x, H - 40, 14, lava ? "#ffd08a" : "#ffd0f4", -Math.PI / 2, 1.6, [120, 360]);
+      if (l.kind === "storm") game.whiteout = Math.max(game.whiteout, 0.16); // relámpago
+      flashAt(l.x, H - 60, 70, lightningLook(l).glow, 0.3);
+      sparkBurst(l.x, H - 40, 14, lightningLook(l).spark, -Math.PI / 2, 1.6, [120, 360]);
     }
     if (l.struck && l.t < l.warn + l.strike && player.alive && Math.abs(player.x - l.x) < l.w + PLAYER_CORE + 2) {
       damagePlayer(16, l.x, player.y - 60);
     }
     if (l.struck && Math.random() < 0.6) {
-      burst(l.x + rand(-10, 10), rand(0, H), 1, lava ? "orange" : "magenta", [30, 120], [0.15, 0.3]);
+      burst(l.x + rand(-10, 10), rand(0, H), 1, lightningLook(l).glow, [30, 120], [0.15, 0.3]);
       if (lava && chance(0.3)) smokePuff(l.x + rand(-20, 20), rand(0, H), 1, true, 8);
     }
   }
@@ -633,13 +644,13 @@ function drawLightningWarnings() {
     if (l.t < 0 || l.struck) continue;
     const u = l.t / l.warn;
     const blink = Math.sin(l.t * 30) > 0 ? 1 : 0.45;
-    const lava = l.kind === "lava";
+    const look = lightningLook(l);
     ctx.save();
     ctx.globalAlpha = 0.07 + 0.1 * u;
-    ctx.fillStyle = lava ? "#ff8a3a" : "#ff4fc8";
+    ctx.fillStyle = look.band;
     ctx.fillRect(l.x - l.w, 0, l.w * 2, H);
     ctx.globalAlpha = (0.35 + 0.5 * u) * blink;
-    ctx.strokeStyle = lava ? "#ffc27a" : "#ff8fe0";
+    ctx.strokeStyle = look.line;
     ctx.lineWidth = 2;
     ctx.setLineDash([10, 8]);
     ctx.lineDashOffset = -l.t * 120;
@@ -677,13 +688,14 @@ function drawLightningStrikes() {
       const u = (l.t - l.warn) / l.strike;
       const a = u < 0.15 ? 1 : 1 - (u - 0.15) / 0.85;
       const w = 64 + Math.sin(l.t * 60) * 8;
-      const spr = sprites.lightning;
+      const storm = l.kind === "storm";
+      const spr = storm ? colorSprite(sprites.lightning, "#8fdcff", 0.85) : sprites.lightning;
       if (spr) {
         ctx.globalAlpha = a;
         ctx.drawImage(spr.img, l.x - w / 2 + rand(-3, 3), -10, w, H + 20);
         ctx.globalAlpha = 1;
       }
-      glow(GLOW.magenta, l.x, H - 30, 80, a * 0.8);
+      glow(GLOW[lightningLook(l).glow], l.x, H - 30, 80, a * 0.8);
       glow(GLOW.white, l.x, H - 30, 30, a);
     }
   });
@@ -704,18 +716,18 @@ function startBossDeath() {
     }
   }
   for (const e of enemies) if (!e.dead && !e.untargetable) killEnemy(e);
-  game.slowmo = b.def.midboss ? 0.5 : 0.9;
+  game.slowmo = b.def.minor ? 0.5 : 0.9;
   hitStop(0.15);
   addShake(0.9);
   sfx("bossPhase", 0.5);
-  addScore(b.def.midboss ? 600 : 1500, b.x, b.y, false);
+  addScore(b.def.minor ? 800 : 1500, b.x, b.y, false);
 }
 
 function updateBossDeath(b, dt) {
   b.jx = (Math.random() - 0.5) * 8;
   b.explodeT -= dt;
-  if (b.def.midboss) {
-    // Jefe intermedio: se purifica rápido, suelta ayuda y el nivel sigue.
+  if (b.def.minor) {
+    // Jefes de pantalla: se purifican más rápido que los grandes.
     if (b.explodeT <= 0 && b.st < 1.1) {
       b.explodeT = rand(0.1, 0.18);
       const c = pick(bossCircles());
@@ -728,11 +740,16 @@ function updateBossDeath(b, dt) {
       purifyEffect(b.spr, b.x, b.y, b.def.size, b.rot + b.def.facing, b.sx, b.sy, true);
       spiritRise(b.x, b.y, 80);
       shockwave(b.x, b.y, 20, 300, 0.7, "rgba(255, 255, 255, 0.9)", 5);
-      dropItem("shot", b.x - 30, b.y);
-      dropItem("life", b.x + 30, b.y);
+      burst(b.x, b.y, 40, b.def.aura, [80, 360], [0.4, 0.9], [4, 9]);
+      shards(b.x, b.y, 18, ["#c9b48a", "#8f7a55", "#58e0f0", "#e0a060"], [80, 300]);
       sfx("destroyHeavy", 0.1);
+      sfx("victory", 1);
+      game.whiteout = 0.4;
     }
-    if (b.st >= 1.8) boss = null;
+    if (b.st >= 2.3) {
+      boss = null;
+      stageCleared();
+    }
     return;
   }
   if (b.explodeT <= 0 && b.st < 2.3) {

@@ -501,7 +501,7 @@ function g3Init() {
 
 // Con doble clic (file://) el navegador no deja mandar a la placa imágenes
 // leídas del disco: se usan las copias que vienen dentro de texturas3d*.js
-// (una por episodio, que se cargan una atrás de otra).
+// (se cargan una atrás de otra, en el orden de las pantallas).
 const TEX_FROM_DATA = location.protocol === "file:" || new URLSearchParams(location.search).has("texdatos");
 const texData = {};
 function g3LoadTextureData(onReady) {
@@ -516,7 +516,7 @@ function g3LoadTextureData(onReady) {
     img.src = "assets-opt/serpCabeza.webp";
     return;
   }
-  const files = ["texturas3d.js", "texturas3d-valles.js", "texturas3d-puna.js"];
+  const files = ["texturas3d.js", "texturas3d-yungas3.js", "texturas3d-valles.js", "texturas3d-valles3.js", "texturas3d-puna.js", "texturas3d-puna3.js"];
   const next = () => {
     if (files.length) g3LoadDataFile(files.shift(), (ok) => {
       onReady(ok);
@@ -578,6 +578,13 @@ function g3Texture(key, mirror = false) {
   if (!src) return null;
   G3.tex[key] = g3Upload(src, mirror);
   return G3.tex[key];
+}
+
+// Saca de la placa una imagen que ya no se usa (los fondos ocupan mucho).
+function g3Forget(key) {
+  if (!G3.tex[key]) return;
+  G3.gl.deleteTexture(G3.tex[key]);
+  delete G3.tex[key];
 }
 
 function g3InitTextures() {

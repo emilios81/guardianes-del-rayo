@@ -1,6 +1,6 @@
 "use strict";
 // Interfaz: indicadores durante el juego y pantallas (carga, título,
-// presentación del episodio, pausa, nivel superado, derrota y final).
+// presentación de la pantalla, pausa, nivel superado, derrota y final).
 
 // Hueco interior de "Barra de vida ceremonial.png" (medido sobre la original de 2508 x 627).
 const BAR_IMG = { w: 2508, h: 627, hole: { x0: 240, x1: 2272, y0: 259, y1: 381 } };
@@ -50,7 +50,7 @@ function drawHUD() {
   drawText(formatScore(game.displayScore), 14, 36, 20, "#f2fcff", "left");
   drawText("RÉCORD", W / 2, 16, 10, "rgba(220, 245, 255, 0.6)", "center", { spacing: 1.5, outline: false });
   drawText(formatScore(Math.max(game.record, game.score)), W / 2, 33, 14, "#ffe2a8", "center");
-  drawText(diff.name.toUpperCase(), W / 2, 46, 9, diff.color, "center", { spacing: 1.5, outline: false, alpha: 0.85 });
+  if (!boss) drawText(diff.name.toUpperCase(), W / 2, 46, 9, diff.color, "center", { spacing: 1.5, outline: false, alpha: 0.85 });
 
   // Nivel del rayo: tres marcas + tiempo restante.
   for (let i = 0; i < 3; i++) {
@@ -161,6 +161,10 @@ function drawLoadingScreen() {
   drawText(`Cargando imágenes ${loading.done}/${loading.total}`, W / 2, H / 2 + 34, 13, "rgba(232, 247, 255, 0.8)", "center");
 }
 
+// Medidas de la lista del título (el celular las usa para saber qué se tocó).
+const TITLE_ROWS = { y0: 244, step: 42 };
+const titleChip = (region, n) => ({ x: W / 2 + 16 + n * 50, y: TITLE_ROWS.y0 + region * TITLE_ROWS.step - 22, w: 50, h: 38 });
+
 function drawTitleScreen() {
   const t = game.time;
   ctx.fillStyle = "rgba(3, 8, 8, 0.35)";
@@ -194,11 +198,11 @@ function drawTitleScreen() {
   ctx.stroke();
   ctx.restore();
 
-  // Selección de episodio.
-  const y0 = 244;
-  STAGES.forEach((s, i) => {
-    const sel = i === game.selected;
-    const y = y0 + i * 42;
+  // Selección: una fila por región y tres cajitas, una por pantalla.
+  const current = STAGES[game.selected];
+  REGIONS.forEach((r, i) => {
+    const sel = i === current.regionIndex;
+    const y = TITLE_ROWS.y0 + i * TITLE_ROWS.step;
     if (sel) {
       ctx.save();
       roundRectPath(W / 2 - 170, y - 22, 340, 38, 8);
@@ -208,23 +212,35 @@ function drawTitleScreen() {
       ctx.lineWidth = 1.5;
       ctx.stroke();
       ctx.restore();
-      drawText("◆", W / 2 - 150, y + 3, 12, "#7df0ff", "center", { outline: false });
     }
-    drawText(s.episode.toUpperCase(), W / 2 - 132, y - 6, 10, sel ? "#9ff4ff" : "rgba(220, 245, 255, 0.5)", "left", { spacing: 1.5, outline: false });
-    drawText(s.region, W / 2 - 132, y + 10, 17, sel ? "#ffffff" : "rgba(220, 245, 255, 0.55)", "left");
-    const best = game.bestByStage[s.id];
-    if (best) drawText(`récord ${formatScore(best)}`, W / 2 + 160, y + 10, 11, "rgba(255, 226, 168, 0.8)", "right", { outline: false });
+    drawText(r.episode.toUpperCase(), W / 2 - 158, y - 6, 10, sel ? "#9ff4ff" : "rgba(220, 245, 255, 0.5)", "left", { spacing: 1.5, outline: false });
+    drawText(r.region, W / 2 - 158, y + 10, 17, sel ? "#ffffff" : "rgba(220, 245, 255, 0.55)", "left");
+    for (let n = 0; n < SCREENS; n++) {
+      const on = sel && current.screen === n + 1;
+      const c = titleChip(i, n);
+      ctx.save();
+      roundRectPath(c.x + 2, c.y + 4, c.w - 4, c.h - 8, 6);
+      ctx.fillStyle = on ? "rgba(125, 240, 255, 0.92)" : "rgba(4, 14, 16, 0.55)";
+      ctx.fill();
+      ctx.strokeStyle = on ? "#dffbff" : sel ? "rgba(125, 232, 255, 0.55)" : "rgba(220, 245, 255, 0.25)";
+      ctx.lineWidth = 1.2;
+      ctx.stroke();
+      ctx.restore();
+      drawText(String(n + 1), c.x + c.w / 2, y + 3, 15, on ? "#06252b" : sel ? "#dffbff" : "rgba(220, 245, 255, 0.55)", "center", { outline: false });
+    }
   });
+  const best = game.bestByStage[current.id];
+  drawText(best ? `${current.subtitle}  ·  récord ${formatScore(best)}` : current.subtitle, W / 2, 361, 12, "#ffe2a8", "center", { outline: false });
 
   // Selector de dificultad.
-  drawText("DIFICULTAD", W / 2, 372, 10, "rgba(220, 245, 255, 0.6)", "center", { spacing: 2, outline: false });
+  drawText("DIFICULTAD", W / 2, 384, 10, "rgba(220, 245, 255, 0.6)", "center", { spacing: 2, outline: false });
   DIFFICULTY_ORDER.forEach((id, i) => {
     const d = DIFFICULTIES[id];
     const sel = d === diff;
     const x = W / 2 + (i - 1) * 110;
     if (sel) {
       ctx.save();
-      roundRectPath(x - 48, 380, 96, 30, 7);
+      roundRectPath(x - 48, 391, 96, 30, 7);
       ctx.fillStyle = "rgba(255, 255, 255, 0.08)";
       ctx.fill();
       ctx.strokeStyle = d.color;
@@ -232,16 +248,16 @@ function drawTitleScreen() {
       ctx.stroke();
       ctx.restore();
     }
-    drawText(d.name, x, 401, sel ? 16 : 14, sel ? d.color : "rgba(220, 245, 255, 0.4)", "center", { outline: false });
+    drawText(d.name, x, 412, sel ? 16 : 14, sel ? d.color : "rgba(220, 245, 255, 0.4)", "center", { outline: false });
   });
   const di = DIFFICULTY_ORDER.indexOf(diff.id);
-  drawText("◀", W / 2 - 180, 401, 13, di > 0 ? "#ffe2a8" : "rgba(255, 226, 168, 0.2)", "center", { outline: false });
-  drawText("▶", W / 2 + 180, 401, 13, di < DIFFICULTY_ORDER.length - 1 ? "#ffe2a8" : "rgba(255, 226, 168, 0.2)", "center", { outline: false });
-  drawText(diff.desc, W / 2, 430, 12, "rgba(232, 247, 255, 0.78)", "center", { outline: false });
+  drawText("◀", W / 2 - 180, 412, 13, di > 0 ? "#ffe2a8" : "rgba(255, 226, 168, 0.2)", "center", { outline: false });
+  drawText("▶", W / 2 + 180, 412, 13, di < DIFFICULTY_ORDER.length - 1 ? "#ffe2a8" : "rgba(255, 226, 168, 0.2)", "center", { outline: false });
+  drawText(diff.desc, W / 2, 440, 12, "rgba(232, 247, 255, 0.78)", "center", { outline: false });
 
   const blink = Math.sin(t * 4) > -0.3 ? 1 : 0.35;
   drawText(input.usingPad ? "Botón A para despegar" : "ENTER o ESPACIO para despegar", W / 2, 553, 15, "#ffe2a8", "center", { alpha: blink });
-  drawText("↑ ↓ episodio   ·   ← → dificultad", W / 2, 571, 11, "rgba(232, 247, 255, 0.55)", "center", { outline: false });
+  drawText("↑ ↓ pantalla   ·   ← → dificultad", W / 2, 571, 11, "rgba(232, 247, 255, 0.55)", "center", { outline: false });
 
   // Controles.
   drawPanel(28, 580, W - 56, 101, "rgba(255, 207, 122, 0.35)");
@@ -273,7 +289,7 @@ function drawStageIntro() {
   ctx.fillRect(0, H / 2 - 90, W, 170);
   ctx.restore();
   const slide = (1 - Math.min(1, t / 0.6)) * 30;
-  drawText(s.episode.toUpperCase(), W / 2, H / 2 - 44, 16, "#9ff4ff", "center", { alpha: a, spacing: 4 });
+  drawText(`${s.episode} · Pantalla ${s.screen}`.toUpperCase(), W / 2, H / 2 - 44, 15, "#9ff4ff", "center", { alpha: a, spacing: 3 });
   drawText(s.region, W / 2 - slide, H / 2 + 2, 38, "#ffffff", "center", { alpha: a, font: FONT_TITLE, weight: 800 });
   drawText(s.subtitle, W / 2 + slide, H / 2 + 34, 16, "rgba(234, 252, 255, 0.85)", "center", { alpha: a });
   ctx.save();
@@ -286,6 +302,9 @@ function drawStageIntro() {
   ctx.lineTo(W / 2 + lw, H / 2 + 52);
   ctx.stroke();
   ctx.restore();
+  // Presenta la variante de color que se estrena en esta pantalla.
+  const trait = TRAITS[s.hint];
+  if (trait) drawText(trait.hint, W / 2, H / 2 + 71, 13, trait.ink, "center", { alpha: a });
 }
 
 function drawStatsPanel(y, rows, title, subtitle, footer, accent) {
@@ -328,9 +347,9 @@ function drawClearScreen() {
   ctx.restore();
   if (a < 1) return;
   const rows = statRows(game.stats, game.stageTime + game.tubeTime);
-  rows.push(["Puntos del episodio", formatScore(game.score - game.stageStartScore), "#ffe2a8"]);
+  rows.push(["Puntos de la pantalla", formatScore(game.score - game.stageStartScore), "#ffe2a8"]);
   const last = game.stageIndex >= STAGES.length - 1;
-  drawStatsPanel(150, rows, s.restored, s.next, last ? "ENTER para ver el final" : "ENTER para continuar", "rgba(255, 207, 122, 0.55)");
+  drawStatsPanel(150, rows, s.screen === SCREENS ? s.restored : "Pantalla superada", nextStageText(game.stageIndex), last ? "ENTER para ver el final" : "ENTER para continuar", "rgba(255, 207, 122, 0.55)");
 }
 
 function drawGameOverScreen() {
@@ -343,7 +362,7 @@ function drawGameOverScreen() {
   if (a < 1) return;
   const rows = statRows(game.stats, game.stageTime + game.tubeTime);
   rows.push(["Puntos", formatScore(game.score), "#ffe2a8"]);
-  drawStatsPanel(140, rows, "Nave purificada", world.stage.region, "ENTER reintentar  ·  T título", "rgba(255, 120, 90, 0.55)");
+  drawStatsPanel(140, rows, "Nave purificada", `${world.stage.region} · pantalla ${world.stage.screen}`, "ENTER reintentar  ·  T título", "rgba(255, 120, 90, 0.55)");
 }
 
 function drawVictoryScreen() {
@@ -368,7 +387,7 @@ function drawPauseScreen() {
   drawText("PAUSA", W / 2, 250, 30, "#ffffff", "center", { font: FONT_TITLE, weight: 800, spacing: 4 });
   const rows = [
     ["P / Esc", "continuar"],
-    ["R", "reiniciar episodio"],
+    ["R", "reiniciar pantalla"],
     ["T", "volver al título"],
     ["M", audio.muted ? "activar sonido" : "silenciar"],
     ["F", "pantalla completa"],
