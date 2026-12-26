@@ -326,7 +326,7 @@ function updatePlaying(dt) {
   }
   if (game.state === "play") {
     game.stageTime += dt;
-    game.progress = clamp(game.stageTime / s.bossTime, 0, 1);
+    game.progress = levelProgress(s);
     while (game.waveIndex < s.waves.length && game.stageTime >= s.waves[game.waveIndex][0]) {
       const [, name, opts] = s.waves[game.waveIndex];
       startWave(name, opts);

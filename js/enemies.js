@@ -294,7 +294,8 @@ BEHAVIOR.vizcacha = {
           const m = enemyPoint(e, 0, 8);
           const sp = 155 * difficultyMul();
           const a = aimAngle(m.x, m.y, 0.5, sp);
-          const side = fanSides(game.progress > 0.5 ? 2 : 1);
+          // Saltan de a varias: más de cinco piedras cada una no deja por dónde pasar.
+          const side = Math.min(2, fanSides(game.progress > 0.5 ? 2 : 1));
           for (let i = -side; i <= side; i++) fireEnemyShot("vizcacha", m.x, m.y, a + i * 0.2, sp);
           flashAt(m.x, m.y, 16, "orange", 0.15);
           sfx("enemyShot", 0.12);

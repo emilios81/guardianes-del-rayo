@@ -275,7 +275,7 @@ BOSS_ATTACKS.puma.stoneRain = (b, a, dt) => {
   }
   if (a.phase === 0) {
     a.phase = 1;
-    const count = scaled(9 + b.stage * 3, diff.density, 5);
+    const count = Math.min(20, scaled(9 + b.stage * 3, diff.density, 5)); // con más, no queda hueco para la nave
     for (let i = 0; i < count; i++) {
       const ang = Math.PI * 0.18 + i * ((Math.PI * 0.64) / (count - 1));
       fireEnemyShot("pumaRain", b.x, b.y + 40, ang, (118 + b.stage * 22) * difficultyMul(), { dmg: 10 + b.stage * 2 });

@@ -1,10 +1,14 @@
 "use strict";
 // Los mundos 2.5D: lo común a las tres regiones y el cilindro de las Yungas.
-// La quebrada de los Valles y el planeta y la caldera de la Puna están en mundos.js.
+// Los de los Valles (cuesta y quebrada) y la Puna (planeta, ojo de agua y caldera)
+// están en mundos.js.
 //
-// En una pantalla con "tube" (js/niveles.js) aparecen sellos en el suelo. Al romper uno, la tierra
-// se raja, el mapa se despega y se enrolla en un cilindro. El recorrido (la segunda
-// pantalla salta del lomo al vuelco; la tercera termina en la serpiente):
+// Cada pantalla tiene su tramo 3D ("tube" en js/niveles.js). En el suelo aparece un
+// sello: al romperlo, la tierra se raja, el mapa se despega y se enrolla en un
+// cilindro. Si nadie lo rompe, cede solo. Al volver, el nivel sigue donde estaba.
+//
+// Tramos del cilindro (la primera pantalla recorre el lomo; la segunda, el túnel;
+// la tercera, la persecución y la serpiente):
 //
 //   quiebre      la cámara baja de "visto desde arriba" a "visto desde atrás"
 //   lomo         se vuela por afuera del cilindro, girando 360 grados
@@ -18,7 +22,7 @@
 // Posición de las cosas: a = ángulo alrededor del cilindro, h = altura sobre el
 // suelo, z = distancia hacia adelante. La nave dispara siempre hacia z+.
 
-const T3 = { on: false, pending: null, ready: false, sealIndex: 0 };
+const T3 = { on: false, pending: null, ready: false, sealed: false };
 
 const FLY_H = 34;            // altura a la que vuelan la nave y los enemigos
 const SHIP_Z = -200;         // lugar de la nave (z = 0 es el centro de la pantalla)
@@ -49,10 +53,11 @@ const CAMS = {
   tunel: { pitch: 0.1, dist: 520, fov: 1.42, fz: -40, fh: 150 }
 };
 
-// "dim" oscurece el suelo, "strata" marca las capas de roca y "hot" pasa las
-// grietas de luz fría a lava.
-const LOOK_EXTRA = { dim: 1, strata: 0, hot: 0 };
+// "dim" oscurece el suelo, "strata" marca las capas de roca, "hot" pasa las
+// grietas de luz fría a lava y "sea" pone cielo de día y un mar de nubes abajo.
+const LOOK_EXTRA = { dim: 1, strata: 0, hot: 0, sea: 0 };
 const LOOK = {
+  alba: { fog: [0.54, 0.67, 0.68], deep: [0.05, 0.13, 0.17], rim: [0.42, 0.5, 0.3], fogD: 1900, inside: 0, veins: 0, relief: 17, bloom: 0.4, dim: 0.8, sea: 1 },
   lomo: { fog: [0.13, 0.4, 0.42], deep: [0.012, 0.05, 0.075], rim: [0.25, 0.85, 0.9], fogD: 1750, inside: 0, veins: 0, relief: 17, bloom: 0.85 },
   tunel: { fog: [0.2, 0.52, 0.5], deep: [0.01, 0.04, 0.05], rim: [0.3, 0.9, 0.8], fogD: 1500, inside: 1, veins: 0.75, relief: 20, bloom: 1 }
 };
@@ -139,8 +144,15 @@ BEHAVIOR.sello = {
   update(e, dt) {
     e.y += world.groundV * dt;
     if (!e.def.seal3) e.rot += dt * 0.25;
-    // El suelo se detiene antes del jefe: que no quede estacionado bajo la pantalla.
-    if (e.y > H + 62 || game.bossStarted) e.escaped = true;
+    // Si nadie lo rompió, cede solo: ninguna pantalla se queda sin su parte 3D.
+    const late = game.stageTime > STAGES[game.stageIndex].bossTime - 4;
+    if (e.y > H - 200 || (late && e.onScreen)) {
+      if (player.alive && !boss && !game.bossStarted) {
+        e.dead = true;
+        e.onDeath();
+      }
+    }
+    if (game.bossStarted) e.escaped = true;
   },
   draw(e) {
     const look = e.def.seal3 || SEAL_LOOK;
@@ -177,13 +189,12 @@ BEHAVIOR.sello = {
   }
 };
 
-// Se llama en cada cuadro del nivel plano: hace aparecer los sellos.
+// Se llama en cada cuadro del nivel plano: hace aparecer el sello.
 function updateSeals(stage) {
   if (!stage.tube || !T3.ready || !G3.ok || T3.done || !worldReady(worldOf(stage), stage)) return;
-  const seals = stage.tube.seals;
-  // Con un jefe en pantalla (el Cóndor de la Puna) el sello espera.
-  if (T3.sealIndex < seals.length && game.stageTime >= seals[T3.sealIndex] && !boss) {
-    T3.sealIndex++;
+  // Si las imágenes tardaron en llegar, sale más tarde (pero no encima del jefe).
+  if (!T3.sealed && game.stageTime >= stage.tube.seal && game.stageTime < stage.bossTime - 12) {
+    T3.sealed = true;
     spawnEnemy(worldOf(stage).seal, { x: W / 2 + pick([-70, 60, 20]), y: -80 });
   }
   if (T3.pending) startTube(T3.pending.x, T3.pending.y);
@@ -193,7 +204,7 @@ function resetTube() {
   T3.on = false;
   T3.pending = null;
   T3.done = false;
-  T3.sealIndex = 0;
+  T3.sealed = false;
   game.tubeTime = 0;
   const s = STAGES[game.stageIndex];
   if (s && s.tube && T3.ready && G3.ok) worldReady(worldOf(s), s);
@@ -206,7 +217,10 @@ function worldReady(w, stage) {
   if (w.ready && G3.tex[bg]) return true;
   if (!sprites[bg]) return false; // todavía está llegando
   if (TEX_FROM_DATA && ![bg, ...w.tex].every((k) => texData[k])) return false;
-  for (const k of w.tex) g3Texture(k);
+  for (const k of w.tex) {
+    g3Texture(k);
+    g3BodyMesh(k);
+  }
   if (T3.ground && T3.ground !== bg) g3Forget(T3.ground);
   T3.ground = bg;
   g3Texture(bg, true);
@@ -224,6 +238,7 @@ function initTube() {
     if (ok === false || !sprites.serpCabeza || (TEX_FROM_DATA && !texData.player)) return;
     try {
       for (const key of ["player", "powerShot", "powerLife", "bombIcon"]) g3Texture(key);
+      g3BodyMesh("player");
       T3.ready = true;
     } catch (e) {
       console.warn("No se pudieron preparar las texturas 3D:", e.message);
@@ -231,10 +246,20 @@ function initTube() {
   });
 }
 
+// Cuánto va de la pantalla (0 a 1), contando la parte 3D: los enemigos aprietan más al final.
+const TUBE_SECS = 60;
+function levelProgress(s) {
+  const share = s.tube && T3.ready ? TUBE_SECS : 0;
+  const done = !T3.done ? 0 : T3.on ? Math.min(T3.time, share) : share;
+  return clamp((game.stageTime + done) / (s.bossTime + share), 0, 1);
+}
+
 // ---------- Empezar y terminar ----------
 function startTube(x, y) {
   const stage = STAGES[game.stageIndex];
-  const w = { ...worldOf(stage), g0: stage.tone, exit: stage.tube.exit || worldOf(stage).exit };
+  const base = worldOf(stage);
+  const { look = base.look, exit = base.exit, g1 = base.g1 } = stage.tube; // la pantalla puede traer sus colores
+  const w = { ...base, g0: stage.tone, look, exit, g1 };
   for (const e of enemies) {
     if (e.dead || e.type === w.seal) continue;
     if (e.onScreen && !e.snake) purifyEffect(e.spr, e.x, e.y, e.size, e.rot + e.def.facing, e.sx, e.sy, false);
@@ -250,7 +275,7 @@ function startTube(x, y) {
   Object.assign(T3, {
     on: true, pending: null, done: true, time: 0, phase: "", pt: 0, script: null, si: 0,
     L: L_OUT, roll: 0, k: 1, flow: world.speed, flowAdd: 0, relief: 0, grade: 0, shade: 0, bendX: 0, bendY: 0, bendSign: 1, bendAmt: 0,
-    aC: 0, U0: 0.5, uS: 1, vS: -1, V0: H / 2 + world.travel - world.scroll,
+    dip: 0, aC: 0, U0: 0.5, uS: 1, vS: -1, V0: H / 2 + world.travel - world.scroll,
     world: w, shape: null, fold: [0, 0, 0, 0], alt: [0, 0, 0, 0], fixed: false, limA: 0, follow: 0, lean: 0.2, reach: 1700, loop: 0, tear: 1,
     flood: null, lanes: [], lava: null, whiteCol: w.exit.white, vanDir: null,
     cam: { ...CAMS.plano, yaw: 0, roll: 0 }, look: { ...LOOK_EXTRA, ...LOOK[w.look], fogD: 60000, bloom: 0, veins: 0, relief: 0, dim: 1, strata: 0 },
@@ -264,7 +289,6 @@ function startTube(x, y) {
   player.autopilot = null;
   player.superActive = 0;
   player.invulnerable = Math.max(player.invulnerable, 5.2);
-  game.progress = 0.3;
   hitStop(0.16);
   game.slowmo = 0.7;
   addShake(1);
@@ -282,18 +306,15 @@ function startTube(x, y) {
   setPhase(T3.world.first);
 }
 
-// Vuelve al nivel plano justo antes de las últimas oleadas y del jefe.
+// Vuelve al nivel plano, que sigue en el mismo punto del mapa y con las oleadas que faltaban.
 function finishTube() {
   T3.on = false;
-  const s = STAGES[game.stageIndex];
-  world.scroll = world.travel;
-  world.groundV = 0;
-  // El reloj del nivel salta: se descuenta para que el tiempo del resumen sea el jugado.
-  const jump = Math.max(0, s.tube.resume - game.stageTime);
-  game.stageTime += jump;
-  game.tubeTime -= jump;
-  while (game.waveIndex < s.waves.length && s.waves[game.waveIndex][0] < game.stageTime) game.waveIndex++;
-  T3.sealIndex = s.tube.seals.length;
+  // Lo que haya largado un aviso demorado mientras se jugaba en 3D no cuenta.
+  enemies.length = 0;
+  enemyShots.length = 0;
+  spawnQueue.length = 0;
+  clearHazards();
+  game.fillerT = 3;
   player.x = clamp(W / 2 + (T3.ship.a * L_OUT) / Math.PI, 26, W - 26);
   player.y = clamp(H / 2 - T3.ship.z, 70, H - 66);
   player.prevX = player.x;
@@ -341,7 +362,7 @@ function camTo(name, rate, dt) {
 }
 function lookTo(name, rate, dt) {
   const l = LOOK[name];
-  for (const k of ["fogD", "inside", "veins", "relief", "bloom", "dim", "strata", "hot"]) T3.look[k] = approach(T3.look[k], l[k] ?? LOOK_EXTRA[k], rate, dt);
+  for (const k of ["fogD", "inside", "veins", "relief", "bloom", "dim", "strata", "hot", "sea"]) T3.look[k] = approach(T3.look[k], l[k] ?? LOOK_EXTRA[k], rate, dt);
   for (const k of ["fog", "deep", "rim"]) T3.look[k] = mix3(T3.look[k], l[k], 1 - Math.exp(-rate * dt));
 }
 
@@ -392,6 +413,7 @@ const PHASES = {
     update(dt, t) {
       const C = CAMS.lomo;
       const P = CAMS.plano;
+      const L = LOOK[T3.world.look];
       const c = T3.cam;
       T3.crack.r = 1500 * ss(t / 1.9);
       T3.crack.w = Math.min(1, t * 5) * lerp(1.35, 0, ss((t - 2.6) / 2.4));
@@ -407,9 +429,10 @@ const PHASES = {
       T3.roll = ss((t - 1.0) / 3.0);
       T3.grade = ss((t - 0.6) / 2);
       T3.shade = ss((t - 0.8) / 2);
-      T3.look.relief = LOOK.lomo.relief * ss((t - 0.8) / 2);
-      T3.look.bloom = LOOK.lomo.bloom * ss(t / 1.2);
-      T3.look.fogD = lerp(9000, LOOK.lomo.fogD, ss((t - 0.8) / 2.6));
+      T3.look.relief = L.relief * ss((t - 0.8) / 2);
+      T3.look.bloom = L.bloom * ss(t / 1.2);
+      T3.look.fogD = lerp(9000, L.fogD, ss((t - 0.8) / 2.6));
+      T3.look.dim = lerp(1, L.dim ?? 1, T3.grade);
       T3.mist = 1 - ss(t / 1);
       T3.flow = lerp(world.speed, 350, ss((t - 1.4) / 2.8));
       T3.bendAmt = ss((t - 3) / 2);
@@ -438,20 +461,26 @@ const PHASES = {
       [4.6, () => helixWave(6, 1)],
       [7.6, () => rootWave(1, { half: 0.95, seal: true })],
       [9.4, () => beetleWave(3)],
-      [12.2, () => passWave(2)],
-      [15.8, () => { helixWave(4, 1); helixWave(4, -1); }],
-      [18.6, () => rootWave(3, { half: 0.9, step: 0.95 })],
-      [21.4, () => eagleWave(1, "shot")],
-      [24.2, () => beetleWave(5)],
-      [27.2, () => ringWave(10)]
+      [12.6, () => passWave(2)],
+      [16.4, () => { helixWave(4, 1); helixWave(4, -1); }],
+      [19.6, () => rootWave(3, { half: 0.9, step: 0.95 })],
+      [22.0, () => ringWave(9)],
+      [26.0, () => beetleWave(5, "life")],
+      [29.0, () => helixWave(8, -1)],
+      [32.0, () => passWave(3)],
+      [36.0, () => rootWave(3, { half: 0.88, step: 0.9, gap: 400 })],
+      [38.0, () => { ringWave(9); beetleWave(3); }]
     ],
-    end: 33.5,
+    end: 44,
     update(dt, t) {
       camTo("lomo", 1.6, dt);
-      lookTo("lomo", 1.4, dt);
-      T3.flow = approach(T3.flow, 360, 1, dt);
+      lookTo(T3.world.look, 1.4, dt);
+      T3.flow = approach(T3.flow, 360 + t * 2, 1, dt);
       T3.bendAmt = 1;
-      game.progress = lerp(0.3, 0.45, t / T3.end);
+      // En la primera pantalla la cámara no se queda quieta: se asoma a un lado y al otro.
+      const sway = (STAGES[game.stageIndex].tube.sway || 0) * ss(t / 6) * ss((T3.end - t) / 3);
+      T3.cam.yaw = sway * Math.sin(t * 0.36);
+      T3.cam.roll = sway * 0.7 * Math.sin(t * 0.27 + 1);
       rockField(dt);
       if (t > T3.end || (t > T3.end - 3 && !T3.foes.length)) setPhase("giro");
     }
@@ -492,7 +521,6 @@ const PHASES = {
       camTo("fuga", 2.2, dt);
       T3.flow = approach(T3.flow, 470, 1, dt);
       T3.radial = approach(T3.radial, 0.025, 2, dt);
-      game.progress = 0.5;
       rockField(dt);
       const s = T3.snake;
       if (t > 12.6 && s.mode === "chase") {
@@ -535,7 +563,6 @@ const PHASES = {
       camTo("serpiente", 1.6, dt);
       T3.flow = approach(T3.flow, 330, 1, dt);
       T3.radial = approach(T3.radial, 0, 2, dt);
-      game.progress = 0.6;
       rockField(dt);
       const s = T3.snake;
       if (t > 40 && s.mode === "fight") {
@@ -603,9 +630,13 @@ const PHASES = {
       [18.4, () => passWave(3)],
       [21.4, () => rootWave(5, { half: 0.8, step: 0.85, gap: 400, seal: true })],
       [25.2, () => ringWave(12)],
-      [27.4, () => helixWave(8, 1)]
+      [28.8, () => helixWave(8, 1)],
+      [31.4, () => rootWave(4, { half: 0.8, spin: -0.6, step: 0.75, gap: 450 })],
+      [34.6, () => { eagleWave(2); beetleWave(2); }],
+      [39.4, () => rootWave(3, { half: 0.8, step: 0.9, gap: 380 })],
+      [41.0, () => helixWave(8, -1)]
     ],
-    end: 33,
+    end: 46,
     update(dt, t) {
       camTo("tunel", 2, dt);
       lookTo("tunel", 2, dt);
@@ -613,7 +644,6 @@ const PHASES = {
       T3.cam.roll = Math.sin(t * 0.42) * 0.3;
       T3.bendAmt = 1.6;
       T3.radial = approach(T3.radial, 0.022, 2, dt);
-      game.progress = lerp(0.6, 0.8, t / 33);
       if (t > T3.end || (t > T3.end - 3 && !T3.foes.length)) setPhase("luz");
     }
   },
@@ -649,7 +679,7 @@ const PHASES = {
     still: true,
     start() {
       const X = T3.world.exit;
-      const L = { ...LOOK_EXTRA, ...LOOK[X.look] };
+      const L = { ...LOOK_EXTRA, ...LOOK[X.look || T3.world.look] };
       T3.aberration = 0;
       T3.exit = { cam: CAMS[X.cam], look: L, shape: X.shape || null };
       T3.fold = [0, 0, 0, 0];
@@ -667,8 +697,11 @@ const PHASES = {
       T3.ship.auto = { z: H / 2 - (H - 140), rate: 2.4 };
       Object.assign(T3.look, L, { inside: X.shape ? 0 : 1, hot: 0 });
       T3.cam.yaw = 0;
+      T3.dip = 0;
+      // Aterriza en el mismo lugar del mapa donde se rompió el suelo.
       T3.dist0 = 1500;
-      T3.V0 = H / 2 + T3.dist0;
+      T3.land = H / 2 + world.travel - world.scroll;
+      T3.V0 = T3.land + T3.dist0;
       T3.flow = 0;
       setPulse(0, SHIP_Z, 800, 1.2, C3.gold);
     },
@@ -692,7 +725,7 @@ const PHASES = {
       c.dist += Math.sin(w * Math.PI) * 240;
       c.yaw = lerp(T3.exit.shape ? 0 : -Math.PI * 0.75, 0, w);
       c.roll = 0;
-      T3.V0 = H / 2 + T3.dist0 * Math.pow(1 - clamp(t / D, 0, 1), 2);
+      T3.V0 = T3.land + T3.dist0 * Math.pow(1 - clamp(t / D, 0, 1), 2);
       T3.ship.h = FLY_H * (1 - w);
       T3.look.inside = T3.exit.shape ? 0 : 1 - ss(t / 1.5);
       T3.look.veins = 0;
@@ -735,11 +768,12 @@ function updateTube(dt) {
   }
   PHASES[T3.phase].update(dt, T3.pt);
   if (!T3.on) return;
+  game.progress = levelProgress(STAGES[game.stageIndex]);
 
   // Curvas del camino: el cilindro serpentea.
   const amt = T3.bendAmt * 1e-4;
   T3.bendX = approach(T3.bendX, T3.bendSign * amt * 1.5 * Math.sin(T3.time * 0.31), 1.2, dt);
-  T3.bendY = approach(T3.bendY, amt * (-0.35 + 0.85 * Math.sin(T3.time * 0.23 + 1)), 1.2, dt);
+  T3.bendY = approach(T3.bendY, amt * (-0.35 + 0.85 * Math.sin(T3.time * 0.23 + 1)) + (T3.dip || 0), 1.2, dt);
 
   // El suelo avanza.
   T3.flowAdd = approach(T3.flowAdd, Math.max(0, player.thrust) * 40, 3, dt);
@@ -969,7 +1003,7 @@ function spawnFoe(type, mode, o) {
   const def = ENEMY_DEFS[type];
   // Los que van en ronda o en tropilla no pueden ir uno más rápido que el otro.
   let trait = rollTrait(type);
-  if (trait && trait.tempo && ["ring", "halo", "trot", "road"].includes(mode)) trait = null;
+  if (trait && trait.tempo && ["ring", "halo", "round", "trot", "road"].includes(mode)) trait = null;
   const size = def.size * ENEMY_SCALE * SPR3 * (o.scale || 1) * ((trait && trait.grow) || 1);
   const box = spriteBox(sprites[def.sprite], size);
   const e = {
@@ -1177,6 +1211,7 @@ function updateFoes(step) {
     if (e.trait) foeTraitShot(e, dt);
     e.flash = Math.max(0, e.flash - dt);
     const va = (wrapPi(e.a - e.pa) * flyR()) / Math.max(dt, 1e-4);
+    e.lean = approach(e.lean || 0, clamp(va / 420, -1, 1), 6, dt); // se recuesta para el lado al que va
     const vz = (e.z - e.pz) / Math.max(dt, 1e-4);
     const target = e.spinTo ?? (e.mode === "pass" ? Math.PI : clamp(Math.atan2(-va, Math.max(120, -vz)), -0.7, 0.7));
     if (!e.freeRot) e.rot = approachAngle(e.rot, target, 7, dt);
@@ -1740,6 +1775,30 @@ function drawThick(key, p, right, up, size, rot, sx, layers, thick, alpha, white
   }
 }
 
+// Desde qué ángulo se ven, como mínimo, la nave y los enemigos (ver lieDown).
+const SHIP_TILT = 0.58;
+const FOE_TILT = 0.42;
+
+const rolled = (e) => e.mode === "ball" && e.state !== "open";
+function foePose(e, f) {
+  const o = lieDown(f, FOE_TILT);
+  if (rolled(e)) return e.state === "charge" ? turnPose(o, 0, 0, e.rot) : turnPose(o, Math.PI / 2, 0, -e.rot); // hecho bolita, rueda de verdad
+  const gallop = BODY[e.def.sprite] && BODY[e.def.sprite].bones ? Math.sin(e.t * 13 + (e.d.ph || 0)) * 0.12 : 0;
+  return turnPose(o, e.rot + e.def.facing, -(e.lean || 0) * 0.45 * Math.cos(e.def.facing), gallop);
+}
+
+// Una flecha de luz: apunta adonde va y gira sobre sí misma para mostrar la cara
+// ancha. Si viene derecho a la cámara se la ladea un poco, para que no sea un punto.
+function dartPose(f, ang) {
+  const v = vnorm(vsub(G3.cam.eye, f.p));
+  let u = vadd(vmul(f.F, Math.cos(ang)), vmul(f.T, Math.sin(ang)));
+  const c = vdot(u, v);
+  const side = vmad(u, v, -c);
+  const s = vlen(side);
+  if (s < 0.6) u = vadd(vmul(v, sign(c) * 0.8), vmul(s > 0.01 ? vmul(side, 1 / s) : G3.cam.u, 0.6));
+  return { r: vnorm(vcross(u, v)), u };
+}
+
 const FOE_AURA = { insect: C3.gold, bat: C3.red, beetle: C3.green, macaw: C3.orange, eagle: C3.purple };
 const FOE_DARK = new Set(["insect", "bat", "beetle", "eagle"]); // dibujos oscuros: se aclaran un poco
 function buildScene() {
@@ -1748,18 +1807,11 @@ function buildScene() {
 
   // Nave.
   if (player.visible) {
-    const f = g3Frame(relD(s.a), s.h + Math.sin(player.t * 2.6) * 1.1, s.z);
-    const cy = Math.cos(s.yaw);
-    const sy = Math.sin(s.yaw);
-    const fwd = vnorm(vadd(vmul(f.F, cy), vmul(f.T, sy)));
-    const { tau } = standUp(f);
-    const back = Math.abs(cy) < 0.2 ? 0.2 : Math.abs(cy);
-    let up = vnorm(vadd(vmul(fwd, Math.cos(tau * back)), vmul(f.N, Math.sin(tau * back))));
-    let right = vnorm(vcross(f.N, fwd));
-    const roll = -player.bank * 0.62 * T3.shade + s.spin;
-    const nrm = vcross(up, right);
-    right = vnorm(vadd(vmul(right, Math.cos(roll)), vmul(nrm, -Math.sin(roll))));
-    up = vnorm(up);
+    const f = g3Frame(relD(s.a), Math.max(4, s.h + Math.sin(player.t * 2.6) * 1.1), s.z); // al despegar, apenas arriba del suelo para que no la tape
+    // Acostada sobre el mundo: dobla recostándose y baja apenas la nariz al acelerar.
+    const lean = player.bank * T3.shade;
+    const o = turnPose(lieDown(f, SHIP_TILT), s.yaw + lean * 0.16, -lean * 0.5 - s.spin, (clamp(s.vz || 0, -300, 300) / 300) * 0.1 * T3.shade);
+    const { r: right, u: up, n: nrm } = o;
     const p = vmad(f.p, up, -player.recoil * 2.4);
     let alpha = 1;
     if (player.invulnerable > 0 && player.invulnerable < 2.5 && player.alive && s.auto === null) alpha = 0.62 + 0.38 * Math.cos(player.invulnerable * 30);
@@ -1773,7 +1825,7 @@ function buildScene() {
       g3Streak(n, vmul(vadd(n, e), 0.5), w, C3.white, 0.95);
       g3Glow(n, w * 2.3, C3.cyan, 0.75);
     }
-    drawThick("player", p, right, up, PLAYER_SIZE, 0, 1, T3.shade > 0.05 ? 9 : 1, 1.35 * T3.shade, alpha, player.hitFlash > 0 ? player.hitFlash / 0.3 : 0);
+    g3Body("player", p, o, PLAYER_SIZE, { thick: T3.shade, alpha, rim: vmul(C3.cyan, 0.5 * T3.shade), white: player.hitFlash > 0 ? player.hitFlash / 0.3 : 0 });
     if (player.muzzle > 0) g3Glow(vmad(p, up, 36), 24 * player.muzzle, C3.cyan, 0.9);
     if (player.invulnerable > 0 && player.alive) {
       const a = Math.min(1, player.invulnerable) * (0.34 + 0.14 * Math.sin(player.t * 12));
@@ -1781,7 +1833,7 @@ function buildScene() {
     }
     const core = Math.max(player.focus ? 1 : 0, Math.min(1, player.dangerNear));
     if (core > 0.02 && player.alive) {
-      const c = vadd(p, vadd(vmul(nrm, 4), vmul(up, 2)));
+      const c = vadd(p, vadd(vmul(nrm, 16), vmul(up, 2)));
       g3Glow(c, 12, C3.white, core);
       g3Glow(c, 13, C3.cyan, core, "$ring");
     }
@@ -1830,18 +1882,22 @@ function buildScene() {
       e.def.draw3(e, f, i);
       return;
     }
-    const { up } = standUp(f);
     if (e.under) e.under(e, f);
     const jit = e.tele > 0.2 ? rand(-1.6, 1.6) * e.tele : 0;
     const p = vmad(f.p, f.T, jit);
+    const eye = vnorm(vsub(G3.cam.eye, p));
     // Resplandor por detrás: recorta la silueta contra el suelo oscuro.
-    g3Glow(vmad(p, f.N, -6), e.size * 0.62, FOE_AURA[e.type] || C3.purple, (FOE_DARK.has(e.type) ? 0.5 : 0.28) * fade);
-    drawThick(e.key, p, f.T, up, e.size * (e.pop ?? 1), e.rot + e.def.facing, e.sx, 4, 2.2, fade * (e.pop ?? 1), e.flash > 0 ? 0.85 : 0.03, FOE_DARK.has(e.type) ? [1.35, 1.35, 1.35] : null);
+    const aura = FOE_AURA[e.type] || C3.purple;
+    const dark = FOE_DARK.has(e.type);
+    const pose = foePose(e, f);
+    g3Glow(vmad(p, eye, -e.size * 0.3), e.size * 0.7, aura, (dark ? 0.46 : 0.34) * fade);
+    const size = e.size * (e.pop ?? 1) * (e.mode === "ball" ? 1 - 0.35 * Math.exp(-e.st * 11) : 1); // se encoge al enrollarse y al abrirse
+    g3Body(e.key, p, pose, size, { form: rolled(e) ? "quirquinchoBola" : undefined, sx: e.sx, alpha: fade * (e.pop ?? 1), white: e.flash > 0 ? 0.85 : 0.03, tint: dark ? [1.5, 1.5, 1.5] : null, rim: vmul(aura, dark ? 0.8 : 0.35), beat: e.t + e.z * 0.002 });
     if (i < 10) g3Blob(relD(e.a), e.z, e.rx * 1.1, 0.5 * fade);
     if (e.tele > 0.02) {
       const col = C3[e.def.teleColor || "cyan"];
       const pulse = 0.75 + 0.25 * Math.sin(e.t * 32);
-      const q = vmad(p, up, -e.ry * 0.25);
+      const q = vmad(vmad(p, f.F, -e.ry * 0.5), eye, e.size * 0.2); // sobre la cara
       g3Glow(q, (16 + 26 * e.tele) * pulse, col, 0.9 * e.tele);
       g3Glow(q, 9 * e.tele, C3.white, 0.9 * e.tele);
     }
@@ -1850,11 +1906,13 @@ function buildScene() {
   // Balas enemigas: brillo, dibujo y luz en el suelo para leer la distancia.
   for (const q of T3.shots) {
     const f = g3Frame(relD(q.a), q.h, q.z);
-    const { up } = standUp(f);
     const pulse = 1 + 0.14 * Math.sin(q.t * 14);
     g3Glow(f.p, q.gr * 1.5 * pulse, q.col, 0.85);
     if (q.rock) g3Rock(f.p, 11, q.rock, q.t * 6, q.t * 4, [0.95, 0.88, 0.8], [0.62, 0.5, 0.44]);
-    else if (q.spr) g3Sprite(q.spr, f.p, f.T, up, q.size, q.kind === "orb" ? q.t * 4 : Math.atan2(q.va * flyR(), q.vz));
+    else if (q.spr) {
+      const o = q.kind === "orb" ? { r: G3.cam.r, u: G3.cam.u } : dartPose(f, Math.atan2(q.va * flyR(), q.vz));
+      g3Sprite(q.spr, f.p, o.r, o.u, q.size, q.kind === "orb" ? q.t * 4 : 0);
+    }
     else g3Glow(f.p, q.r * 1.8, C3.white, 1);
     g3Blob(relD(q.a), q.z, 30, 0.75, q.col);
   }
@@ -1862,11 +1920,10 @@ function buildScene() {
   // Ayudas.
   for (const it of T3.drops) {
     const f = g3Frame(relD(it.a), it.h + Math.sin(it.t * 3) * 4, it.z);
-    const { up } = standUp(f);
     const blink = it.life < 1.8 ? (Math.sin(it.life * 26) > 0 ? 1 : 0.25) : 1;
     const col = it.kind === "life" ? C3.green : it.kind === "bomb" ? C3.blue : C3.cyan;
     g3Glow(f.p, 46, col, 0.7 * blink);
-    g3Sprite(it.kind === "life" ? "powerLife" : it.kind === "bomb" ? "bombIcon" : "powerShot", f.p, f.T, up, 48, Math.sin(it.t * 3) * 0.2, 1, 1, blink);
+    g3Sprite(it.kind === "life" ? "powerLife" : it.kind === "bomb" ? "bombIcon" : "powerShot", f.p, G3.cam.r, G3.cam.u, 48, Math.sin(it.t * 3) * 0.2, 1, 1, blink);
     g3Blob(relD(it.a), it.z, 44, 0.8 * blink, col);
   }
 
@@ -1875,7 +1932,7 @@ function buildScene() {
   drawHazards3();
   if (T3.look.inside > 0.5 && T3.roll < -0.9 && !T3.shape) {
     // La luz del final del túnel, que se va agrandando.
-    const u = T3.phase === "tunel" ? clamp(T3.pt / 33, 0, 1) : T3.phase === "luz" ? 1 : 0;
+    const u = T3.phase === "tunel" ? clamp(T3.pt / T3.end, 0, 1) : T3.phase === "luz" ? 1 : 0;
     g3Glow(g3Warp(0, T3.L / Math.PI, 2100), lerp(260, 620, u), [1, 0.94, 0.72], lerp(0.3, 0.85, u) * (0.92 + 0.08 * Math.sin(T3.time * 5)), "$glow", true, 0);
   }
 
@@ -1897,7 +1954,8 @@ function buildScene() {
     else if (p.k === "p") g3Glow(w, p.size * lerp(0.7, p.grow || 2, u), p.col, p.al * (1 - u), "$puff", false);
     else if (p.k === "w") {
       const f = g3Frame(d, p.h, p.z);
-      g3Sprite(p.spr, f.p, f.T, standUp(f).up, p.size * lerp(1, p.grow, easeOutCubic(u)), p.rot, 1, 1, p.al * (1 - u), 1);
+      const o = lieDown(f, FOE_TILT);
+      g3Sprite(p.spr, vmad(f.p, o.n, 8), o.r, o.u, p.size * lerp(1, p.grow, easeOutCubic(u)), p.rot, 1, 1, p.al * (1 - u), 1);
     }
   }
 }
@@ -1988,31 +2046,33 @@ function drawSnake3() {
   // Núcleos violetas: ahí se le pega.
   for (const n of s.nodes) {
     if (n.hp <= 0 || n.q > last) continue;
+    // Un medallón apoyado sobre el lomo, del lado que da a la cámara.
     const f = g3Frame(relD(n.a), n.h, n.z);
-    const { up } = standUp(f);
+    const m = snakeAt(s, n.q + 12);
+    const axis = vnorm(vsub(g3Warp(relD(m.a), m.h, m.z), f.p));
+    const eye = vsub(G3.cam.eye, f.p);
+    const out = vnorm(vadd(vnorm(vmad(eye, axis, -vdot(eye, axis))), vmul(f.N, 0.5)));
+    const right = vnorm(vcross(axis, out));
+    const p = vmad(f.p, out, snakeRadius(n.q) + 5);
     const pulse = 0.8 + 0.2 * Math.sin(n.t * 6);
-    g3Glow(f.p, 74 * pulse, C3.purple, 0.95);
-    drawThick("pumaCore", vmad(f.p, f.N, 4), f.T, up, 100, n.t * 0.8, 1, 4, 2.4, 1, n.flash > 0 ? 0.85 : 0, [1, 0.72, 1]);
-    g3Glow(vmad(f.p, f.N, 10), 26 * pulse, C3.magenta, 0.9);
+    g3Glow(p, 74 * pulse, C3.purple, 0.95);
+    drawThick("pumaCore", p, right, vcross(out, right), 88, n.t * 0.8, 1, 4, 2.4, 1, n.flash > 0 ? 0.85 : 0, [1, 0.72, 1]);
+    g3Glow(vmad(p, out, 6), 26 * pulse, C3.magenta, 0.9);
   }
   // Cabeza.
   const m = snakeAt(s, 0);
   const f = g3Frame(relD(m.a), m.h + 8, m.z);
-  const { up } = standUp(f);
   const size = 236;
   const flip = Math.cos(s.gam) < -0.5 ? Math.PI : 0; // cuando se va para adelante se le ve la nuca
   const turn = flip + (s.lunge > 0 ? 0 : clamp(Math.atan2(-arcTo(m.a, T3.ship.a), Math.max(80, m.z - T3.ship.z)), -0.6, 0.6) * (flip ? 0 : 1));
-  drawThick("serpCabeza", vmad(f.p, up, flip ? 50 : -38), f.T, up, size, turn, 1, 10, 4, 1, s.mode === "dying" ? 0.4 * Math.abs(Math.sin(s.t * 20)) : 0);
+  const o = turnPose(lieDown(f, 0.5), turn, 0, flip ? 0 : -0.42); // erguida: mira desde arriba a la nave
+  const at = vmad(f.p, o.u, -44); // la nuca va contra el cuello
+  g3Body("serpCabeza", at, o, size, { white: s.mode === "dying" ? 0.4 * Math.abs(Math.sin(s.t * 20)) : 0, tint: [1.15, 1.15, 1.15], rim: vmul(C3.cyan, 0.5) });
   if (!flip) {
     const glowK = 0.35 + 0.65 * s.tele;
     for (const ex of [-1, 1]) {
-      const c = Math.cos(turn);
-      const n = Math.sin(turn);
-      const lx = ex * 45;
-      const ly = 8;
-      const e = vadd(vmad(f.p, up, -38 - (lx * n + ly * c) + 6), vmul(f.T, lx * c - ly * n));
-      const nrm = vnorm(vcross(up, f.T));
-      g3Glow(vmad(e, nrm, 6), 24 + 34 * s.tele, s.tele > 0.4 ? C3.red : C3.cyan, glowK);
+      const e = bodyPoint("serpCabeza", at, o, size, (ex * 45) / size, 8 / size, 8);
+      g3Glow(e, 24 + 34 * s.tele, s.tele > 0.4 ? C3.red : C3.cyan, glowK);
     }
   }
   // Marca del cabezazo en el suelo.
@@ -2030,13 +2090,13 @@ function drawTube() {
   buildScene();
   const l = T3.look;
   // Bordes rasgados mientras la lámina está abierta (el planeta se cierra de polo a polo).
-  const open = T3.shape && T3.shape.mode === 1 ? 0 : T3.shape && T3.shape.mode === 3 ? clamp((1 - (T3.L * T3.shape.M[0] * 2) / Math.PI) * 14, 0, 1) * T3.tear : clamp((1 - Math.abs(T3.roll)) * 14, 0, 1) * T3.tear;
+  const open = T3.shape && T3.shape.mode === 1 ? 0 : T3.shape && T3.shape.mode === 3 ? clamp((1 - (T3.L * Math.abs(T3.shape.M[0]) * 2) / Math.PI) * 14, 0, 1) * T3.tear : clamp((1 - Math.abs(T3.roll)) * 14, 0, 1) * T3.tear;
   const bent = T3.shape && T3.shape.mode !== 4;
   const van = g3Project(g3Warp(0, T3.look.inside > 0.5 ? T3.L / Math.PI : bent ? 60 : 0, bent ? 500 : 1700));
   const ok = g3Render({
     ground: STAGES[game.stageIndex].background, texH: world.drawnH, uv: [T3.U0, T3.uS, T3.V0, T3.vS / T3.k],
     relief: l.relief, grade: T3.grade, shade: T3.shade, fogD: l.fogD, open, veins: l.veins, inside: l.inside,
-    fold: T3.fold, alt: [T3.alt[0], T3.alt[1], relD(T3.alt[2]), T3.alt[3]], tone: [lerp(1, l.dim, T3.grade), l.strata, l.hot, 0], g0: T3.world.g0, g1: T3.world.g1,
+    fold: T3.fold, alt: [T3.alt[0], T3.alt[1], relD(T3.alt[2]), T3.alt[3]], tone: [lerp(1, l.dim, T3.grade), l.strata, l.hot, l.sea], g0: T3.world.g0, g1: T3.world.g1,
     z0: Math.abs(T3.cam.yaw) > 1.8 && T3.cam.yaw < 4.4 && T3.phase !== "costra" ? -2700 : -1500, // mirando para atrás, el suelo llega más lejos para ese lado
     lanes: laneUniform(), flood: T3.flood ? [T3.flood.z, T3.flood.h] : [0, 0], vanDir: T3.vanDir, vanH: bent ? 120 : -20, vanZ: bent ? 1500 : 2650,
     crack: [relD(T3.crack.a), T3.crack.z, T3.crack.r, T3.crack.w], pulse: [relD(T3.pulse.a), T3.pulse.z, T3.pulse.r, T3.pulse.w], pulseCol: T3.pulse.col,
@@ -2089,11 +2149,12 @@ function drawTubeHUD() {
   }
 }
 
-// La pantalla donde se juega cada tramo (los que no figuran son del cilindro).
+// La pantalla donde se juega cada tramo (los que no figuran son de la primera).
 function tubeStageFor(name) {
   if (["giro", "fuga", "giro2", "serpiente"].includes(name)) return stageAt(0, 2);
+  if (["vuelco", "tunel"].includes(name)) return stageAt(0, 1);
   const p = PHASES[name];
-  return p && p.at ? stageAt(...p.at) : stageAt(0, 1);
+  return p && p.at ? stageAt(...p.at) : 0;
 }
 
 // Para probar: salta directo a un tramo (?cilindro=tunel, por ejemplo).
@@ -2121,7 +2182,7 @@ function jumpTube(name) {
   }
   Object.assign(T3, { roll: 1, grade: 1, shade: 1, mist: 0, flow: 350, bendAmt: 1 });
   Object.assign(T3.cam, CAMS.lomo);
-  Object.assign(T3.look, LOOK.lomo);
+  Object.assign(T3.look, LOOK[T3.world.look]);
   Object.assign(T3.ship, { h: FLY_H, z: SHIP_Z, a: 0, auto: null });
   if (name === "tunel" || name === "luz" || name === "despliegue") {
     Object.assign(T3, { roll: -1, L: L_IN, k: L_IN / L_OUT, flow: 600 });

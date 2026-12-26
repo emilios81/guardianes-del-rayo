@@ -20,7 +20,7 @@
 // Se dibuja en un lienzo propio que después se copia al lienzo del juego.
 
 const G3 = {
-  ok: false, gl: null, canvas: null, w: 0, h: 0, scale: 1, tex: {}, prog: {},
+  ok: false, gl: null, canvas: null, w: 0, h: 0, scale: 1, tex: {}, prog: {}, mesh: {}, bodies: [],
   // Deformación actual (la escribe cilindro.js en cada cuadro).
   L: 480, roll: 0, k: 0, bendX: 0, bendY: 0, shape: { mode: 0, M: [0, 0, 0, 0], P: [0, 1, 0, 0] },
   cam: { eye: [0, 0, 0], r: [1, 0, 0], u: [0, 1, 0], f: [0, 0, 1], tan: 0.5 },
@@ -42,9 +42,10 @@ const vnorm = (a) => {
 };
 
 // M y P, según la forma:
-//   quebrada  M = [medio ancho del fondo, radio de la curva, inclinación de la pared, 0]
+//   quebrada  M = [medio ancho del fondo, radio de la curva, inclinación de la pared, cuánto sube y baja]
 //             P = [camino recorrido, sentido (1 o -1), cuánto dobla, z donde va derecho]
-//   planeta   M = [curvatura = 1 / radio]
+//             Con la inclinación negativa las paredes caen en vez de subir: es una cuesta.
+//   planeta   M = [curvatura = 1 / radio] (negativa: se vuela por adentro de la esfera)
 //   embudo    M = [cuánto se abre por unidad de distancia]
 const G3_FLAT = { mode: 0, M: [0, 0, 0, 0], P: [0, 1, 0, 0] };
 const meander = (w) => Math.sin(w * 0.0031) + 0.55 * Math.sin(w * 0.0017 + 1.3);
@@ -78,18 +79,23 @@ function g3Frame(d, h, z) {
   const by = G3.bendY;
   const { mode, M, P } = G3.shape;
   if (mode === 1) {
-    const [w, R, F] = M;
+    const [w, R, tilt, rise] = M;
+    const F = Math.abs(tilt);
+    const v = tilt < 0 ? -1 : 1;
     const q = Math.abs(s);
     const g = s < 0 ? -1 : 1;
     const A = clamp((q - w) / R, 0, F);
     const l = Math.max(0, q - w - R * F);
     const X = Math.min(q, w) + R * Math.sin(A) + l * Math.cos(F);
-    const Y = R * (1 - Math.cos(A)) + l * Math.sin(F);
-    const N = [-g * Math.sin(A), Math.cos(A), 0];
+    const N = [-g * v * Math.sin(A), Math.cos(A), 0];
     const w0 = P[0] + P[1] * P[3];
     const wz = P[0] + P[1] * z;
     const mx = P[2] * (meander(wz) - meander(w0) - P[1] * meanderD(w0) * (z - P[3]));
-    return { p: [g * X + N[0] * h + mx, Y + N[1] * h, z], T: [Math.cos(A), g * Math.sin(A), 0], N, F: vnorm([P[2] * P[1] * (meanderD(wz) - meanderD(w0)), 0, 1]) };
+    const u0 = w0 + 900;
+    const uz = wz + 900;
+    const dz = z - P[3];
+    const Y = v * (R * (1 - Math.cos(A)) + l * Math.sin(F)) + rise * (meander(uz) - meander(u0) - P[1] * meanderD(u0) * dz) + by * dz * dz;
+    return { p: [g * X + N[0] * h + mx, Y + N[1] * h, z], T: [Math.cos(A), g * v * Math.sin(A), 0], N, F: vnorm([P[2] * P[1] * (meanderD(wz) - meanderD(w0)), rise * P[1] * (meanderD(uz) - meanderD(u0)) + 2 * by * dz, 1]) };
   }
   if (mode === 3) {
     const c = M[0];
@@ -198,10 +204,11 @@ void main(){
   vec2 p = abs(uK)<1e-6 ? vec2(s,-.5*s*s*uK) : vec2(st/uK,-2.*m*m/uK);
   vN=vec3(st,ct,0.); p+=vN.xy*h+uBend*z*z;
   vP=vec3(p,z); vD=d; vZ=z; vMud=smoothstep(.12,.4,run);
-  if(uMode==1){ float w=uM.x,R=uM.y,F=uM.z,q=abs(s),g=s<0.?-1.:1.,A=clamp((q-w)/R,0.,F),l=max(0.,q-w-R*F);
-    vN=vec3(-g*sin(A),cos(A),0.);
-    vP=vec3(g*(min(q,w)+R*sin(A)+l*cos(F)),R*(1.-cos(A))+l*sin(F),z)+vN*h;
-    float w0=uPth.x+uPth.y*uPth.w; vP.x+=uPth.z*(mdr(uPth.x+uPth.y*z)-mdr(w0)-uPth.y*mdrD(w0)*(z-uPth.w));
+  if(uMode==1){ float w=uM.x,R=uM.y,F=abs(uM.z),v=uM.z<0.?-1.:1.,q=abs(s),g=s<0.?-1.:1.,A=clamp((q-w)/R,0.,F),l=max(0.,q-w-R*F);
+    vN=vec3(-g*v*sin(A),cos(A),0.);
+    vP=vec3(g*(min(q,w)+R*sin(A)+l*cos(F)),v*(R*(1.-cos(A))+l*sin(F)),z)+vN*h;
+    float w0=uPth.x+uPth.y*uPth.w, dz=z-uPth.w; vP.x+=uPth.z*(mdr(uPth.x+uPth.y*z)-mdr(w0)-uPth.y*mdrD(w0)*dz);
+    vP.y+=uM.w*(mdr(uPth.x+uPth.y*z+900.)-mdr(w0+900.)-uPth.y*mdrD(w0+900.)*dz)+uBend.y*dz*dz;
     // Crecida: desde uFlood.x el barro llena la quebrada hasta la altura uFlood.y.
     if(uFlood.y>0.){ float e=z-uFlood.x+30.*sin(d*3.1+uTime*2.3)+20.*sin(d*7.3-uTime*3.7);
       float H=uFlood.y*pow(smoothstep(0.,95.,e),.7)*(1.+.13*sin(z*.024+uTime*5.)+.12*sin(d*6.+z*.013-uTime*4.3)+.07*sin(d*17.+uTime*8.));
@@ -241,7 +248,11 @@ void main(){
   vec3 c=mix(grade(base,uG0.x,uG0.y,uG0.z), grade(base,uG1.x,uG1.y,uG1.z), uGrade);
   vec3 N=normalize(vN), V=normalize(uEye-vP);
   if(uMode==3 && abs(vZ*uM.x)>PI) discard;
-  if(uMode==1){
+  float low=0.;
+  if(uMode==1 && uM.z<0.){
+    // Cuesta: las laderas se pierden abajo, en un mar de nubes.
+    low=smoothstep(.36,.86,abs(arc)/uL+.22*(fbm(vec2(vT.x*7.,vT.y*.008-uTime*.05))-.5))*uTone.w;
+  } else if(uMode==1){
     // Paredes de la quebrada: capas de roca y borde de arriba comido.
     if(vP.y>uM.y*.7 && uL-abs(arc)<14.+70.*fbm(vec2(vT.y*.012,sign(vD)*7.))) discard;
     float wall=smoothstep(.25,.95,abs(N.x));
@@ -262,7 +273,9 @@ void main(){
     vec3 n=face/max(length(face),1e-9); if(dot(n,V)<0.) n=-n; N=normalize(mix(N,n,vMud*.8));
     vec2 q=vec2(arc*.017,vT.y*.007+vP.y*.012); float w=fbm(q*1.7+vec2(uTime*.35,-uTime*.6)); float a=fbm(q*2.2+w*2.4-vec2(0.,uTime*1.1));
     float foam=smoothstep(.55,.7,a)*.7+smoothstep(.3,.7,fbm(vec2(arc*.05,vP.y*.05-uTime*1.6)))*(1.-abs(n.y))*.75;
-    c=mix(c,mix(vec3(.17,.08,.042),vec3(.50,.29,.16),smoothstep(.2,.75,a))+vec3(.5,.4,.29)*foam,vMud*(1.-uTone.z));
+    vec3 run=mix(vec3(.17,.08,.042),vec3(.50,.29,.16),smoothstep(.2,.75,a))+vec3(.5,.4,.29)*foam;
+    if(uMode==3) run=mix(vec3(.02,.16,.21),vec3(.16,.56,.62),smoothstep(.2,.75,a))+vec3(.72,.8,.82)*foam; // en las lagunas es agua
+    c=mix(c,run,vMud*(1.-uTone.z));
     // Lava: costra oscura que se parte y deja ver lo que arde.
     float k=fbm(vec2(arc*.045,vT.y*.011-uTime*1.3)+w*1.5), br=1.-smoothstep(.0,.16,abs(k-.5)), hot=smoothstep(.42,.72,a);
     c=mix(c,vec3(.10,.03,.02),vMud*uTone.z); hotRun=vMud*uTone.z*(vec3(.42,.07,.01)+vec3(.95,.27,.03)*hot+vec3(.75,.42,.08)*br*(.35+hot)); }
@@ -273,7 +286,12 @@ void main(){
     float e=.006; float lod=1.6;
     float gx=hgt(uv+vec2(e,0),lod)-hgt(uv-vec2(e,0),lod);
     float gy=hgt(uv+vec2(0,e*480./uTexH),lod)-hgt(uv-vec2(0,e*480./uTexH),lod);
-    c*=1.+clamp((gx*.9+gy*1.1)*1.7,-.45,.6)*uShade;
+    c*=1.+clamp((gx*.9+gy*1.1)*1.7,-.45,.6)*uShade*min(1.,uRelief*.12);
+  }
+  if(uMode==3 && uM.x<0.){
+    // Las lagunas brillan: líneas de luz que se cruzan sobre lo que en el dibujo es celeste.
+    vec2 q=vec2(vT.x*480.,vT.y); float w=smoothstep(.05,.17,base.b-base.r)*uShade;
+    c+=vec3(.55,.85,.9)*w*pow(1.-abs(vnoise(q*.10+vec2(uTime*.5,uTime*.3))-vnoise(q*.12-vec2(uTime*.4,uTime*.55))),16.)*.55;
   }
   float sun=dot(N,uSun);
   c*=mix(1.,mix(.42+.75*max(sun,0.),.84+.2*sun,uInside),uShade);
@@ -312,7 +330,7 @@ void main(){
   float fr=pow(1.-abs(dot(N,V)),3.);
   c+=uRim*fr*uShade*(uInside>.5?.18:.95);
   float fog=1.-exp(-pow(dist/uFogD,2.2));
-  c=mix(c,uFog+vec3(1.,.82,.5)*pow(max(dot(-V,uVan),0.),60.)*.35*(1.-uInside),fog);
+  c=mix(c,uFog+vec3(1.,.82,.5)*pow(max(dot(-V,uVan),0.),60.)*.35*(1.-uInside),max(fog,low));
   o=vec4(c,1.);
 }`;
 
@@ -321,7 +339,7 @@ out vec2 vQ; void main(){ vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2); vQ=p; g
 
 // Cielo de tormenta alrededor del cilindro.
 const FS_SKY = `${GLSL_COMMON}
-in vec2 vQ; out vec4 o; uniform vec3 uR,uU,uF,uFog,uDeep,uVan; uniform vec2 uTan; uniform float uTime,uSpin,uInside; uniform vec4 uFlash;
+in vec2 vQ; out vec4 o; uniform vec3 uR,uU,uF,uFog,uDeep,uVan; uniform vec2 uTan; uniform float uTime,uSpin,uInside,uSea; uniform vec4 uFlash;
 ${GLSL_NOISE}
 void main(){
   vec2 q=vQ*2.-1.; vec3 d=normalize(uF+uR*q.x*uTan.x+uU*q.y*uTan.y);
@@ -337,8 +355,14 @@ void main(){
   // Relámpago que ilumina las nubes desde adentro.
   float fl=uFlash.w*exp(-(1.-max(dot(d,uFlash.xyz),0.))*5.);
   c+=vec3(.62,.85,1.)*fl*(.25+1.5*f*f);
+  // De día (el lomo de las Yungas y la cuesta): celeste arriba y un mar de nubes más abajo del horizonte.
+  if(uSea>0.){
+    vec3 day=mix(uFog*.92,vec3(.13,.29,.47),smoothstep(-.03,.3,d.y))+uFog*.42*smoothstep(.42,.8,f)*smoothstep(-.1,.25,d.y);
+    float z=1./max(.05,.04-d.y); vec2 m=vec2(d.x,d.z)*z*.9; float b=fbm(m*1.4+vec2(uTime*.04,-uTime*.22));
+    day=mix(day,uFog*(.62+.6*b),smoothstep(.03,-.12,d.y));
+    c=mix(c,day,uSea); }
   // Resplandor en el punto de fuga.
-  c=mix(c,uFog,clamp(pow(fw,7.)*.92,0.,1.));
+  c=mix(c,uFog,clamp(pow(fw,7.)*.92,0.,1.)*(1.-.5*uSea));
   c+=vec3(1.,.82,.5)*pow(fw,60.)*.35*(1.-uInside);
   o=vec4(c,1.);
 }`;
@@ -433,7 +457,7 @@ function g3Init() {
   try {
     G3.prog = {
       ground: g3Compile(VS_GROUND, FS_GROUND), sky: g3Compile(VS_FULL, FS_SKY),
-      quad: g3Compile(VS_QUAD, FS_QUAD), solid: g3Compile(VS_SOLID, FS_SOLID),
+      quad: g3Compile(VS_QUAD, FS_QUAD), solid: g3Compile(VS_SOLID, FS_SOLID), body: g3Compile(VS_BODY, FS_BODY),
       bright: g3Compile(VS_FULL, FS_BRIGHT), blur: g3Compile(VS_FULL, FS_BLUR), final: g3Compile(VS_FULL, FS_FINAL)
     };
   } catch (e) {
@@ -516,7 +540,7 @@ function g3LoadTextureData(onReady) {
     img.src = "assets-opt/serpCabeza.webp";
     return;
   }
-  const files = ["texturas3d.js", "texturas3d-yungas3.js", "texturas3d-valles.js", "texturas3d-valles3.js", "texturas3d-puna.js", "texturas3d-puna3.js"];
+  const files = ["", "-yungas2", "-yungas3", "-valles", "-valles2", "-valles3", "-puna", "-puna2", "-puna3"].map((n) => `texturas3d${n}.js`);
   const next = () => {
     if (files.length) g3LoadDataFile(files.shift(), (ok) => {
       onReady(ok);
@@ -567,7 +591,7 @@ function g3Upload(src, mirror = false) {
   const wrap = mirror ? gl.MIRRORED_REPEAT : gl.CLAMP_TO_EDGE;
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, wrap);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, wrap);
-  if (mirror && G3.aniso) gl.texParameterf(gl.TEXTURE_2D, G3.aniso.TEXTURE_MAX_ANISOTROPY_EXT, 8);
+  if (G3.aniso) gl.texParameterf(gl.TEXTURE_2D, G3.aniso.TEXTURE_MAX_ANISOTROPY_EXT, 8);
   return t;
 }
 
@@ -610,6 +634,7 @@ function g3Begin() {
   q3.n = 0;
   s3.n = 0;
   b3.n = 0;
+  G3.bodies.length = 0;
 }
 
 // Sombra (color null) o luz sobre el suelo.
@@ -877,6 +902,7 @@ function g3Render(sc) {
   gl.uniform1f(P.u.uSpin, sc.spin);
   gl.uniform1f(P.u.uInside, sc.inside);
   gl.uniform4fv(P.u.uFlash, sc.flash);
+  gl.uniform1f(P.u.uSea, sc.tone[3]);
   gl.drawArrays(gl.TRIANGLES, 0, 3);
 
   // Suelo.
@@ -946,6 +972,9 @@ function g3Render(sc) {
     gl.uniform1f(P.u.uFogD, sc.fogD);
     gl.drawArrays(gl.TRIANGLES, 0, s3.n);
   }
+
+  // La nave y los enemigos, con su volumen (cuerpos.js).
+  g3DrawBodies(VP, sc);
 
   // Dibujos con transparencia (de atrás para adelante) y después las luces.
   if (q3.n) {
