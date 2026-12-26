@@ -10,6 +10,10 @@
 const TACTIL = {
   GANANCIA: 1.25,   // la nave se corre esto por cada píxel que se corre el dedo
   VELOCIDAD: 1.4,   // con el dedo la nave va hasta esto más rápido que con el teclado
+  // En los mundos 2.5D, hacia los costados el dedo es una palanca (px de pantalla):
+  QUIETO: 16,       // hasta acá la nave acompaña al dedo, para esquivar fino
+  PLENO: 54,        // de ahí en más sigue girando sola; acá ya va a toda velocidad
+  GIRO: 1.15,       // esa velocidad, comparada con la del teclado
   TOQUE_MOV: 12,    // un toque se mueve menos que esto (px de pantalla)...
   TOQUE_MS: 350,    // ...y dura menos que esto
 };
@@ -90,6 +94,9 @@ moveAxes = function () {
 // ── En los mundos 2.5D la cámara sigue a la nave: un punto fijo de la pantalla
 // no se alcanza nunca. Ahí el dedo corre un punto del mundo (el ángulo alrededor
 // de la forma y cuánto se adelanta la nave), y la nave va hacia ese punto.
+// Hacia los costados además funciona como palanca: con el dedo corrido más de
+// QUIETO, el punto sigue girando hasta que el dedo vuelve o se levanta. Dar la
+// vuelta entera no necesita levantar el dedo.
 
 // Cuánto se corre la nave en la pantalla por cada radián y por cada unidad
 // hacia adelante. Sale de la cámara de ese momento, así vale para todas las
@@ -121,9 +128,58 @@ function correr3D(dx, dy) {
   if (T3.limA) o.a = clamp(o.a, -T3.limA, T3.limA);
 }
 
+// Cuánto empuja la palanca, de -1 a 1. "cx" es el centro: donde se apoyó el dedo.
+function palanca(d) {
+  const lejos = d.x - d.cx;
+  const u = (Math.abs(lejos) - TACTIL.QUIETO) / (TACTIL.PLENO - TACTIL.QUIETO);
+  return u <= 0 ? 0 : (lejos < 0 ? -1 : 1) * Math.min(1, 0.3 + 0.7 * u);
+}
+
+// El dedo se corrió (dx, dy) en la pantalla, en un tramo 2.5D.
+function deslizar3D(d, dx, dy, k) {
+  const antes = d.x - dx - d.cx;
+  const empujaba = Math.abs(antes) > TACTIL.QUIETO;
+  const ahora = d.x - d.cx;
+  if (empujaba && dx * antes < 0) {
+    // Vuelve: afloja. Al dejar de empujar la nave frena en el lugar, y desde
+    // ahí el dedo empieza de nuevo; no hace falta buscar el punto de partida.
+    if (Math.abs(ahora) <= TACTIL.QUIETO || ahora * antes < 0) {
+      if (tactil.objetivo3) tactil.objetivo3.a = T3.ship.a;
+      if (Math.abs(ahora) <= TACTIL.QUIETO) d.cx = d.x;
+    }
+    dx = 0;
+  }
+  acompanar(d);
+  correr3D(dx * k, dy * k);
+}
+
+// El centro sigue al dedo si se va más lejos: para el otro lado siempre queda cerca.
+function acompanar(d) {
+  if (Math.abs(d.x - d.cx) > TACTIL.PLENO) d.cx = d.x - Math.sign(d.x - d.cx) * TACTIL.PLENO;
+}
+
+// Hacia qué lado gira la derecha de la pantalla: con la cámara mirando para atrás es
+// al revés. Cuando la cámara pasa de costado se queda con el lado que traía.
+function ladoPantalla() {
+  const s = T3.ship, d = relD(s.a);
+  const p = g3Project(g3Warp(d, s.h, s.z)), q = g3Project(g3Warp(d + 0.02, s.h, s.z));
+  const sa = (q.x - p.x) / 0.02;
+  if (Math.abs(sa) > Math.max(p.s, 0.2) * flyR() * 0.3) tactil.lado = sa < 0 ? -1 : 1;
+  return tactil.lado || 1;
+}
+
 function mover3D(m) {
   tactil.objetivo = null;
-  const o = tactil.objetivo3, s = T3.ship;
+  const s = T3.ship, d = tactil.dedo;
+  const empuje = d && !m.x && !m.y ? palanca(d) : 0;
+  if (empuje) {
+    const o = tactil.objetivo3 || (tactil.objetivo3 = { a: s.a, z: s.z });
+    const paso = ((player.focus ? 240 : 480) / flyR()) * TACTIL.GIRO * tactil.dt;
+    const cerca = 45 / flyR();   // lo que ya venía corrido no se junta: al frenar no patina
+    o.a = clamp(o.a + ladoPantalla() * empuje * paso, s.a - cerca, s.a + cerca);
+    if (T3.limA) o.a = clamp(o.a, -T3.limA, T3.limA);
+  }
+  const o = tactil.objetivo3;
   if (!o || m.x || m.y) {
     if (m.x || m.y) tactil.objetivo3 = null;
     return m;
@@ -140,9 +196,11 @@ function mover3D(m) {
 }
 
 // Durante las cinemáticas (y al perder una vida) la nave se mueve sola: el
-// dedo vuelve a contar desde donde quede.
+// dedo vuelve a contar desde donde quede. Si seguía corrido a un costado, al
+// terminar la nave sigue girando sin tener que deslizar de nuevo.
 const naveTubo = updateTubeShip;
 updateTubeShip = function (dt) {
+  tactil.dt = dt;
   if (!player.controllable || !player.alive || PHASES[T3.phase].locked) tactil.objetivo3 = null;
   naveTubo(dt);
 };
@@ -159,7 +217,7 @@ addEventListener("pointerdown", (e) => {
   if (tactil.dedo || esBoton(e.target) || (e.pointerType === "mouse" && e.button !== 0)) return;
   e.preventDefault();
   // t0: la hora del evento, no la de ahora (si un cuadro se demora, el toque no se alarga)
-  tactil.dedo = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, t0: e.timeStamp, lejos: 0, dispara: jugando() };
+  tactil.dedo = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, cx: e.clientX, t0: e.timeStamp, lejos: 0, dispara: jugando() };
   // arranca de donde iba la nave (o de donde está)
   if (jugando() && !T3.on) tactil.objetivo = tactil.objetivo ? { ...tactil.objetivo } : { x: player.x, y: player.y };
 }, { passive: false });
@@ -176,9 +234,11 @@ addEventListener("pointermove", (e) => {
   if (!jugando()) return;
   d.dispara = true;
   if (T3.on) {
-    if (player.controllable && !PHASES[T3.phase].locked) correr3D(dx * k, dy * k);
+    if (player.controllable && !PHASES[T3.phase].locked) deslizar3D(d, dx, dy, k);
+    else acompanar(d);
     return;
   }
+  d.cx = d.x;
   const o = tactil.objetivo || (tactil.objetivo = { x: player.x, y: player.y });
   o.x = clamp(o.x + dx * k, 26, W - 26);   // los mismos límites que la nave (player.js)
   o.y = clamp(o.y + dy * k, 70, H - 66);

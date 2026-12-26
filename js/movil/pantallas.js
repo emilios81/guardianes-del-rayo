@@ -72,6 +72,7 @@ const TEXTOS_TACTILES = {
   "P / Esc  ·  Sonido: M  ·  Pantalla: F": "botón II  ·  Sonido: 🔊",
   "Sonido: apagado (M)": "Sonido: apagado",
   "SÚPER LISTO · X": "SÚPER LISTO · ⚡",
+  "Girá alrededor: no hay bordes": "Dejá el dedo a un costado y seguís girando",
   "ENTER para continuar": "Tocá para continuar",
   "ENTER para ver el final": "Tocá para ver el final",
   "ENTER reintentar  ·  T título": "",

@@ -22,7 +22,7 @@ Si no le disparás, cede solo. Las pantallas se juegan planas si el teléfono no
 
 ## Con el dedo
 
-- **Mover:** apoyá el dedo en cualquier parte (lo cómodo es la zona de abajo) y deslizalo; la nave se corre lo mismo que el dedo. En los mundos 2.5D, izquierda y derecha giran alrededor de la forma.
+- **Mover:** apoyá el dedo en cualquier parte (lo cómodo es la zona de abajo) y deslizalo; la nave se corre lo mismo que el dedo. En los mundos 2.5D, izquierda y derecha giran alrededor de la forma, y ahí el dedo es una palanca: corrido apenas, la nave lo acompaña; corrido más, sigue girando sola hasta que el dedo vuelve un poco o se levanta. Se ajusta con `QUIETO`, `PLENO` y `GIRO` en `js/movil/tactil.js`.
 - **Disparar:** mientras el dedo está apoyado.
 - **⚡ Súper rayo**, **🌀 Tormenta** y **◎ Precisión** (más lento, muestra el núcleo): botones a la derecha. El súper se llena desde abajo y late cuando está listo.
 - **II Pausa** y **🔊 Sonido**: a la izquierda.
